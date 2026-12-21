@@ -1,0 +1,6 @@
+target/
+data/raw/
+private/
+node_modules/
+.env
+*.log
