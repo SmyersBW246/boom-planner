@@ -1,0 +1,9 @@
+[package]
+name = "boom-data"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+boom-core = { path = "../core" }
+serde_json = "1"
