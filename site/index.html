@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boom planner: how fast can you fly without a sonic boom?</title>
+<meta name="description" content="Pick a route and see how fast a supersonic aircraft could fly right now without its boom reaching the ground.">
+<!--STYLE-->
+</head>
+<body>
+<header class="bar">
+  <h1>Boom planner</h1>
+  <form class="route" aria-label="Route">
+    <label>From <select id="from"></select></label>
+    <button type="button" id="swap" title="Fly the other way" aria-label="Fly the other way"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h12l-4-4M17 17H5l4 4"/></svg></button>
+    <label>To <select id="to"></select></label>
+  </form>
+  <p id="source" role="status"></p>
+</header>
+
+<main>
+<section class="now" aria-label="Speed limit right here">
+  <div class="answer">
+    <p class="where" id="where"></p>
+    <h2 id="headline"></h2>
+    <p id="ground"></p>
+    <p id="careful" class="quiet"></p>
+    <div class="controls">
+      <label for="alt">Altitude <output id="alt-out"></output></label>
+      <input type="range" id="alt" min="30000" max="60000" step="1000" value="45000">
+      <label for="dep">Departure <output id="dep-out"></output></label>
+      <input type="range" id="dep" min="0" max="22" step="1" value="0">
+    </div>
+  </div>
+  <figure class="sky" id="sky">
+    <canvas id="rays" role="img" aria-labelledby="sky-say"></canvas>
+    <div id="sky-labels" aria-hidden="true"></div>
+    <p class="scale">Shown 8 times faster than life, with heights stretched</p>
+    <figcaption>
+      <p id="sky-say" aria-live="polite"></p>
+      <div class="try">
+        <label for="mach">Try a speed <output id="mach-out"></output></label>
+        <input type="range" id="mach" min="1.001" max="1.5" step="0.001">
+        <button type="button" id="mach-reset">Use the limit</button>
+      </div>
+    </figcaption>
+  </figure>
+</section>
+
+<section class="trip" aria-labelledby="trip-title">
+  <div class="trip-head">
+    <h2 id="trip-title"></h2>
+    <p id="trip-say"></p>
+  </div>
+  <div class="trip-body">
+    <div id="map" class="map"></div>
+    <div id="strip" class="strip"></div>
+  </div>
+</section>
+
+<section class="why" aria-labelledby="why-title">
+  <h2 id="why-title">Why that speed, right there</h2>
+  <p class="lede">A boom only reaches the ground if the aircraft outruns sound all the way down. Warm air and wind behind you both carry sound faster. Fly slower than the fastest layer of air below you and the boom bends back up before it lands.</p>
+  <div class="charts">
+    <figure><h3>The air below</h3><p id="col-say"></p><div id="col"></div></figure>
+    <figure><h3>Which way you point</h3><p id="dial-say"></p><div id="dial"></div></figure>
+    <figure><h3>How high you fly</h3><p id="alts-say"></p><div id="alts"></div></figure>
+  </div>
+</section>
+
+<section class="year" aria-labelledby="year-title">
+  <h2 id="year-title">How often does this work?</h2>
+  <p class="lede">Weather balloons measure the real air twice a day. I ran every usable balloon flight of 2026 through the same physics at 45,000 ft. Here, a day counts as good if you could fly Mach 1.10 or faster without a boom on the ground. That line is my own choice: any slower and the trip is only a little shorter than on an ordinary jet.</p>
+  <label class="pick">Balloon data over <select id="station"></select></label>
+  <p id="year-say" class="big"></p>
+  <div id="year"></div>
+  <details><summary>Month by month in numbers</summary><div id="year-table" class="scroll"></div></details>
+</section>
+
+<section class="proof" aria-labelledby="proof-title">
+  <h2 id="proof-title">Can you trust it?</h2>
+  <div class="charts two">
+    <figure><h3>Against NASA's flights</h3><p id="faint-say"></p><div id="faint"></div></figure>
+    <figure><h3>Forecast against balloons</h3><p id="fc-say"></p><div id="fc"></div></figure>
+  </div>
+</section>
+
+<section class="fine" aria-labelledby="fine-title">
+  <h2 id="fine-title">What it does not know</h2>
+  <ul>
+    <li><strong>Manoeuvres.</strong> Turning, climbing or speeding up can focus a boom onto the ground even below the limit. This covers steady, level flight only.</li>
+    <li><strong>The aircraft.</strong> No engine, fuel or drag limits. Flying just above Mach 1 burns a lot of fuel, so a limit of Mach 1.02 is quiet but not practical. Flight times cover cruise only, with no climb or descent.</li>
+    <li><strong>The safety margin for a real airliner.</strong> The sound must turn back well above the ground. How far depends on the length of the aircraft's pressure wave. I use 300 ft, the longest NASA charted in 1974, because I found no measured value for an airliner.</li>
+    <li><strong>Turbulence and sharp peaks.</strong> Weather is taken about every 65 miles along the route, and the ground is the highest of nine samples around each point.</li>
+  </ul>
+  <label class="signal" for="signal">Pressure wave length <output id="signal-out"></output></label>
+  <input type="range" id="signal" min="100" max="500" step="10" value="300" aria-describedby="signal-say">
+  <p id="signal-say" class="quiet">Longer waves need a bigger safety margin and lower every limit on this page except the 2026 balloon results.</p>
+  <h3>Sources</h3>
+  <ul class="sources">
+    <li>Physics and safety margin: <a href="https://ntrs.nasa.gov/citations/19740023383">NASA CR-2417</a> (Haglund and Kane, 1974) and <a href="https://ntrs.nasa.gov/citations/20160007348">NASA's FaINT flight tests</a> (Cliatt, Hill and Haering).</li>
+    <li>Forecast and terrain: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0), using the NOAA GFS model.</li>
+    <li>Balloons: <a href="https://www.ncei.noaa.gov/products/weather-balloon/integrated-global-radiosonde-archive">NOAA IGRA</a>. Maps: US Census via us-atlas, Natural Earth, OurAirports.</li>
+    <li>Earlier year-long study with similar findings: <a href="https://elib.dlr.de/143260/">Liebhardt, Linke and Knaack, DLR</a>.</li>
+  </ul>
+  <p class="warn">A student project by Brewster Smyers, built with AI help. Not for flight use.</p>
+</section>
+</main>
+<!--SCRIPT-->
+</body>
+</html>
