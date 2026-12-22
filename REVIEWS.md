@@ -37,7 +37,7 @@ A separate reviewer, which had not worked on the code, read the national planner
 |---|---|
 | A refused route left the old numbers under the new city names | The old results keep their own names and are greyed out until a new plan works |
 | Exports and shared links could mix new choices with old results | They use the choices behind the results on screen, and are off while those are out of date |
-| The method page said leaving out humidity was on the safe side | Humidity raises the limit slightly, so the page now says leaving it out lowers the limit |
+| The method page said humidity was part of the calculation | It is left out, and the page now says so and that this lowers the limit slightly |
 | "Margin on both sides" was wrong | The added margin covers sound heading straight ahead only, and the page says so |
 | The 0.028 Mach forecast error was given without its conditions | The page now says it is for 45,000 ft and the next few hours |
 | The table could round a flown Mach number up past its limit | It now rounds down |
