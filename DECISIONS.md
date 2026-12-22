@@ -19,4 +19,5 @@
 | 2026-12-21 | Forecast kept every 0.5 degrees out of GFS's 0.25 | 0.45 MB per hour. On 3,394 checks the limit was within 0.009 Mach of the full grid 95% of the time, 0.038 at worst |
 | 2026-12-21 | Ground is the highest point in each 0.1 degree square of GMTED2010 | Errs towards higher ground, which lowers the limit |
 | 2026-12-21 | Publishing needs a person to start it and a switch set to yes | Nothing goes public until Brewster says so |
+| 2026-12-21 | The physics can give a limit for a climbing or descending path, tested by tracing sound all round the shock cone | The flight scenario needs it, and the page was wrong to say climbing below the limit can put a boom on the ground |
 | 2026-12-21 | The safety margin applies in every direction the sound spreads, not only straight ahead | Without it some limits were up to 0.023 Mach too high |

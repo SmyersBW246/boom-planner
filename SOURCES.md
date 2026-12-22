@@ -14,6 +14,7 @@
 | Forecasts for the national planner | NOAA GFS 0.25 degree, https://www.nco.ncep.noaa.gov/pmb/products/gfs/ | Data used, and compared with Open-Meteo for the same hours: temperature 0.13 K apart on average, wind 0.42 m/s |
 | Terrain for the national planner | USGS GMTED2010, https://www.usgs.gov/coastal-changes-and-impacts/gmted2010 | Data used, checked against known peaks |
 | State outlines | us-atlas (US Census Bureau shapes), https://github.com/topojson/us-atlas | Data used |
+| Limit while climbing or descending | NASA TN D-235 (Lina and Maglieri, 1960), https://ntrs.nasa.gov/citations/19860065695 | Pages 8 and 9 read from the scan. Equation 2 matches this code, and one climb test in 1959 agreed with it |
 | City names and populations | Natural Earth populated places, https://www.naturalearthdata.com | Data used |
 | Airport positions | OurAirports, https://ourairports.com/data/ | Data used |
 | Typeface | B612, https://github.com/polarsys/b612 | Used through Fontsource |

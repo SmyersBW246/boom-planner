@@ -161,6 +161,57 @@ fn margin_holds_off_to_the_side() {
     });
     assert!(checked > 500, "{checked}");
 }
+/// Climbing and descending, checked by brute force: take sound all round the
+/// Mach cone, trace each piece as a level jet with the same speed over the
+/// ground, and see whether any lands.
+#[test]
+fn limit_on_a_sloping_path_matches_tracing_the_whole_cone() {
+    let mut k = 0;
+    cases(|r, ls, h| {
+        k += 1;
+        if k % 4 != 0 {
+            return;
+        }
+        let climb: f64 = r.r(-6.0, 6.0);
+        let p = Profile::new(ls).unwrap();
+        let l = Column::new(&p, 0.0, CRUISE).unwrap().limit_on_path(h, climb, SIG);
+        let (sg, cg) = climb.to_radians().sin_cos();
+        let lands = |m: f64| {
+            let (along, out) = (1.0 / m, (1.0 - 1.0 / (m * m)).sqrt());
+            (-600..=600).any(|i| {
+                // Angle round the cone, 0 straight down.
+                let t = (i as f64 * 0.1).to_radians();
+                let (fwd, up) = (along * cg + out * t.cos() * sg, along * sg - out * t.cos() * cg);
+                let side = out * t.sin();
+                let level = fwd.hypot(side);
+                up < 0.0
+                    && 1.0 / level > 1.0 + 1e-9
+                    && trace(&p, 0.0, CRUISE, h + side.atan2(fwd).to_degrees(), 1.0 / level).reaches_ground
+            })
+        };
+        let edge = l.mach_offtrack;
+        assert!(lands(edge + 0.001), "climb {climb}: nothing lands above {edge}");
+        if edge - 0.001 > 1.0 {
+            assert!(!lands(edge - 0.001), "climb {climb}: lands below {edge}");
+        }
+        if let Some(m) = l.mach_buffered.filter(|&m| m > 1.0) {
+            assert!(!lands(m) && m <= edge + 1e-12);
+        }
+    });
+}
+#[test]
+fn climbing_raises_the_limit_and_descending_lowers_it() {
+    let ls: Vec<_> = (0..=40).map(|i| standard(i as f64 * 500.0)).collect();
+    let p = Profile::new(ls).unwrap();
+    let c = Column::new(&p, 0.0, CRUISE).unwrap();
+    let at = |g| c.limit_on_path(90.0, g, SIG).mach_cutoff;
+    // Straight ahead in calm air: 1/M = sin(asin(1/M_level) - climb).
+    for g in [-3.0f64, 3.0] {
+        let want = 1.0 / ((1.0 / at(0.0)).asin() - g.to_radians()).sin();
+        assert!((at(g) - want).abs() < 1e-9, "{} {want}", at(g));
+    }
+    assert!(at(-3.0) < at(0.0) && at(0.0) < at(3.0));
+}
 #[test]
 fn calm_air_has_no_offtrack_penalty() {
     let ls: Vec<_> = (0..=40).map(|i| standard(i as f64 * 500.0)).collect();

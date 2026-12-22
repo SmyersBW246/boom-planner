@@ -101,46 +101,68 @@ impl Column {
         (0..self.z.len()).map(|i| self.vp_dir(i, h)).collect()
     }
 
-    /// Cutoff for the part of the shock whose horizontal normal points
-    /// `off` degrees from the heading. In layered air that direction and the
-    /// trace speed V_G.n are conserved, so this part reaches the ground only
-    /// if V_G.n exceeds V_P at every height below.
-    fn cutoff_toward(&self, heading: f64, off: f64) -> (f64, usize) {
-        let top = self.z.len() - 1;
-        let n = unit(heading + off);
+    /// Fastest V_P met by sound travelling toward `n`, and where.
+    fn peak_toward(&self, n: (f64, f64)) -> (f64, usize) {
         let (mut best, mut at) = (f64::MIN, 0);
-        for i in 0..=top {
+        for i in 0..self.z.len() {
             let v = self.vp_dir(i, n);
             if v > best {
                 (best, at) = (v, i);
             }
         }
-        let wind0 = self.east[top] * n.0 + self.north[top] * n.1;
-        ((best - wind0) / (self.a[top] * off.to_radians().cos()), at)
+        (best, at)
     }
 
+    /// Limit in steady level flight.
     pub fn limit(&self, heading: f64, buffer: Buffer) -> Limit {
+        self.limit_on_path(heading, 0.0, buffer)
+    }
+
+    /// Limit at this height on a straight path `climb` degrees above level,
+    /// measured through the air. Negative going down. The margin was derived
+    /// for level flight, and speeding up or turning is not covered. Straight
+    /// ahead in still air this is equation 2 of NASA TN D-235 (1960).
+    ///
+    /// Sound leaving toward `off` degrees from the heading and `e` below level
+    /// is on the Mach cone when
+    ///   cos(e) cos(off) cos(climb) - sin(e) sin(climb) = 1/M.
+    /// In layered air it moves over the ground at a/cos(e) plus the wind that
+    /// way, and lands if that beats V_P at every height below. So each `off`
+    /// has a steepest safe `e`, and M must keep the whole cone above it.
+    pub fn limit_on_path(&self, heading: f64, climb: f64, buffer: Buffer) -> Limit {
         let top = self.z.len() - 1;
-        let (mach_cutoff, peak) = self.cutoff_toward(heading, 0.0);
         let h = unit(heading);
         let a0 = self.a[top];
         let headwind0 = -(self.east[top] * h.0 + self.north[top] * h.1);
-        let vp_peak = self.vp_dir(peak, h);
+        let (sg, cg) = climb.to_radians().sin_cos();
+        // Mach number at which sound toward `off` first moves over the ground at `v`.
+        let mach = |v: f64, n: (f64, f64), off: f64| {
+            let k = ((v - self.east[top] * n.0 - self.north[top] * n.1) / a0).max(1.0);
+            let across = off.to_radians().cos() * cg;
+            // Going down, the cone is at its steepest useful angle or beyond it.
+            let e = (1.0 / k).acos().max((-sg).atan2(across));
+            let f = e.cos() * across - e.sin() * sg;
+            if f > 0.0 { 1.0 / f } else { f64::INFINITY }
+        };
+        let (vp_peak, peak) = self.peak_toward(h);
+        let mach_cutoff = mach(vp_peak, h, 0.0);
         let mut mach_offtrack = mach_cutoff;
         let safe = self.safe_speed(h, peak, buffer);
-        let mut mach_safe = safe.map(|(v, _)| (v + headwind0) / a0);
+        let mut mach_safe = safe.map(|(v, _)| {
+            // Below Mach 1 in level flight this says how far off a quiet speed is.
+            if climb == 0.0 { (v + headwind0) / a0 } else { mach(v, h, 0.0) }
+        });
         for k in 1..=60 {
             let off = k as f64 * 0.5;
             for s in [off, -off] {
-                let (edge, peak) = self.cutoff_toward(heading, s);
-                mach_offtrack = mach_offtrack.min(edge);
-                let Some(m) = mach_safe.as_mut() else { continue };
-                // Buffered cutoff for this part of the shock. It only exists
-                // above M = 1 / cos(off), so that speed is always allowed.
                 let n = unit(heading + s);
-                let wind0 = self.east[top] * n.0 + self.north[top] * n.1;
-                let part = self.safe_speed(n, peak, buffer).map_or(a0, |(v, _)| (v - wind0).max(a0));
-                *m = m.min(part / (a0 * s.to_radians().cos()));
+                let (v, peak) = self.peak_toward(n);
+                mach_offtrack = mach_offtrack.min(mach(v, n, s));
+                if let Some(m) = mach_safe.as_mut() {
+                    // With no safe height this way, only sound leaving level is allowed.
+                    let v = self.safe_speed(n, peak, buffer).map_or(f64::MIN, |(v, _)| v);
+                    *m = m.min(mach(v, n, s));
+                }
             }
         }
         Limit {
