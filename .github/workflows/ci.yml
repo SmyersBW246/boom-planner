@@ -16,7 +16,7 @@ jobs:
           node-version: 22
       - run: rustup target add wasm32-unknown-unknown
       - run: cargo test --release
-      - run: cargo build --release -p boom-cli
+      - run: cargo build --release -p boom-cli -p boom-ingest
       - run: npm ci
       - run: npm run build
       - run: npm run web
