@@ -9,6 +9,7 @@ Each stage was checked before the next began. "Self" means the author of the sta
 | Sources | Self | Each source marked opened or not read in SOURCES.md | "First" claims dropped, since DLR published a year study |
 | Studies | Self | Counts, worst cases, NASA table read from the page images | Caption now says NASA's thresholds came from weather |
 | Page | Self | Finished file's answers against the command line, 7 bad questions, desktop, tablet and phone, lost connection, keyboard | Height axis used the wrong feet constant; altitude label mixed two kinds of altitude; labels overlapped on phones |
+| National planner | Self | 9 answers from the built page against the native program, 5 bad questions, 430 airports, the map projection both ways, the 0.5 degree grid against the full one, desktop, tablet and phone sizes, keyboard, exports, shared links and every source link | Speeds rounded two ways, the speed readout failed on first load, clipped airport names, a "download" label in the saved copy |
 
 ## Independent review
 
@@ -28,8 +29,38 @@ While checking these fixes I used up the weather service's hourly allowance. The
 
 After the change the studies were run again. In 13,188 balloon limits, due east and due west, the off-track limit was never the lower one, so the year figures did not move. The forecast comparison moved slightly and still rounds to the same figures. The NASA comparison uses the limit with no margin and did not change.
 
+## Independent review of the national planner
+
+A separate reviewer, which had not worked on the code, read the national planner and recomputed parts of it. Its great circle distances matched on five routes, its limits matched on four, and it confirmed the wind direction, units and grid decoding. It did not use the page in a browser, compare the weather files with NOAA's own, or check flight times, boom pressure, the ray drawing, outside links or a real deploy.
+
+| Found | Fixed |
+|---|---|
+| A refused route left the old numbers under the new city names | The old results keep their own names and are greyed out until a new plan works |
+| Exports and shared links could mix new choices with old results | They use the choices behind the results on screen, and are off while those are out of date |
+| The method page said humidity was part of the calculation | It is left out, and the page now says so and that this lowers the limit slightly |
+| "Margin on both sides" was wrong | The page was corrected first. The margin was then extended to every direction, as described in the next section |
+| The 0.028 Mach forecast error was given without its conditions | The page now says it is for 45,000 ft and the next few hours |
+| The table could round a flown Mach number up past its limit | It now rounds down |
+| The latest departure left too few forecast hours for a strong headwind | It now allows for 650 km/h over the ground, and says when a departure was moved |
+
 ## The safety margin to the side, December 21, 2026
 
 The website work noticed that the quiet limit kept its margin only for sound heading straight ahead. Sound spreading to the side was only held to the bare edge. The margin now applies in every direction. A new test traces the sound at each angle on 300 random days, and the old code fails it.
 
 On the saved Denver to New York forecast, in twelve directions, the limit drops by 0.003 Mach in the middle case, 0.012 at the 95% mark and 0.023 at most. The balloon study was run again. Eastbound days at Mach 1.10 or faster went from 12.5% to 11.8%, and westbound from 98.1% to 97.9%. The NASA comparison does not use the margin, so it did not change.
+
+## Independent review of whole flights, December 21, 2026
+
+A separate reviewer, which had not worked on the code, read the flight code and recomputed parts of it. It found no fault in the airspeed conversions, the 250 knot rule below 10,000 ft or the climb. The figures for Overture, the X-59 and the NASA study aircraft matched their sources.
+
+| Found | Fixed |
+|---|---|
+| The page said it goes supersonic only when it can stay so for 200 km, but some supersonic stretches were shorter | The rule counts the distance spent speeding up and slowing down, and the page now says so |
+| An aircraft with a top speed below its subsonic speed flew faster than its top speed | The lower of the two now counts, with a test |
+| Concorde's range was the one for a full load | It is now 3,550 nautical miles with full tanks, and the note gives 2,760 with a full load |
+| A highest altitude under 35,000 ft left the departure comparison empty | It now compares at that altitude |
+| The comparison could say it saves a negative number of minutes | It now says how much longer the flight takes |
+| One flight was 0.004 Mach over its limit for a moment | A new forecast hour brought colder air just before a route point. The plan now looks half a minute ahead |
+| A slow aircraft could run out of forecast | The latest departure now depends on the aircraft's speed, and the page says when a departure was moved |
+
+After the fixes, 1,053 flights were checked, which is 27 routes with every aircraft at up to four altitudes and three departure hours. Speeds were compared with the limit wherever the step and the route points on both sides fell in the same forecast hour. The old code went over by more than 0.001 Mach on 2 flights and the new code on none. Steps where the forecast hour changes between two points were left out, since the limit itself changes there.

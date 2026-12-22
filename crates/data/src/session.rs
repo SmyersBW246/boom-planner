@@ -8,17 +8,19 @@ use serde_json::{json, Value};
 use crate::openmeteo;
 
 pub struct Session {
-    a: (f64, f64),
-    b: (f64, f64),
-    points: Vec<Point>,
-    times: Vec<String>,
+    pub(crate) points: Vec<Point>,
+    pub(crate) times: Vec<String>,
 }
 
-struct Point {
-    pos: (f64, f64),
+pub(crate) struct Point {
+    pub(crate) pos: (f64, f64),
+    /// Distance flown to get here from the first point, m.
+    pub(crate) along: f64,
+    /// Course when flying the route forwards, and backwards, degrees.
+    pub(crate) course: [f64; 2],
     /// Highest ground near this part of the route, m.
-    ground: f64,
-    hours: Vec<Result<Profile, String>>,
+    pub(crate) ground: f64,
+    pub(crate) hours: Vec<Result<Profile, String>>,
 }
 
 /// The aircraft behind every pressure shown: Concorde, partway through its fuel.
@@ -26,27 +28,32 @@ const CRAFT: Aircraft = Aircraft { length: 61.7, weight: 1.4e6 };
 /// One pound per square foot, Pa.
 const PSF: f64 = 47.880_26;
 
-type Res<T> = Result<T, String>;
+pub(crate) type Res<T> = Result<T, String>;
 
-fn num(q: &Value, k: &str) -> Res<f64> {
+pub(crate) fn num(q: &Value, k: &str) -> Res<f64> {
     q[k].as_f64().filter(|v| v.is_finite()).ok_or(format!("missing number: {k}"))
 }
 
-fn pair(v: &Value) -> Res<(f64, f64)> {
+pub(crate) fn pair(v: &Value) -> Res<(f64, f64)> {
     match (v[0].as_f64(), v[1].as_f64()) {
         (Some(a), Some(b)) => Ok((a, b)),
         _ => Err("bad coordinates".into()),
     }
 }
 
-struct Settings {
-    altitude: f64,
-    buffer: Buffer,
+pub(crate) struct Settings {
+    pub(crate) altitude: f64,
+    pub(crate) buffer: Buffer,
     /// Mach flown where no boom-free supersonic speed exists.
-    subsonic: f64,
+    pub(crate) subsonic: f64,
+    /// Fastest Mach number the aircraft can fly.
+    pub(crate) top: f64,
+    /// Height step of the search for the fastest layer, m. Maps and
+    /// comparisons use a coarser one.
+    pub(crate) step: f64,
 }
 
-fn settings(q: &Value) -> Res<Settings> {
+pub(crate) fn settings(q: &Value) -> Res<Settings> {
     let ft = num(q, "alt_ft")?;
     if !(25_000.0..=60_000.0).contains(&ft) {
         return Err("altitude must be between 25,000 and 60,000 ft".into());
@@ -59,6 +66,8 @@ fn settings(q: &Value) -> Res<Settings> {
         altitude: ft * FT,
         buffer: Buffer::Signal(l),
         subsonic: q["subsonic"].as_f64().unwrap_or(0.95),
+        top: f64::INFINITY,
+        step: q["step_m"].as_f64().filter(|s| (10.0..=200.0).contains(s)).unwrap_or(Column::STEP),
     })
 }
 
@@ -73,8 +82,9 @@ impl Session {
         }
         let times = places[0].times.clone();
         let mut points = Vec::new();
+        let route = path(&[a, b], n);
         for (i, p) in places.into_iter().enumerate() {
-            let pos = along(a, b, i as f64 / (n - 1) as f64);
+            let (pos, along, course) = route[i];
             if distance(pos, (p.lat, p.lon)) > 40_000.0 {
                 return Err(format!("weather point {i} is not on the route"));
             }
@@ -82,22 +92,23 @@ impl Session {
                 return Err("weather points cover different hours".into());
             }
             let ground = terrain.get(i).into_iter().flatten().fold(p.elevation, |m, &h| m.max(h));
-            points.push(Point { pos, ground, hours: p.hours });
+            points.push(Point { pos, along, course, ground, hours: p.hours });
         }
-        Ok(Self { a, b, points, times })
+        Ok(Self { points, times })
     }
 
     /// Answers a question given as JSON.
     pub fn ask(&self, q: &Value) -> Res<Value> {
         match q["op"].as_str() {
             Some("route") => self.route(q),
+            Some("flight") => self.flight(q),
             Some("spot") => self.spot(q),
             Some("ray") => self.ray(q),
             _ => Err("unknown question".into()),
         }
     }
 
-    fn column(&self, i: usize, hour: usize, altitude: f64) -> Res<(&Profile, Column)> {
+    pub(crate) fn column(&self, i: usize, hour: usize, altitude: f64, step: f64) -> Res<(&Profile, Column)> {
         let p = self.points.get(i).ok_or("no such point")?;
         let prof = p
             .hours
@@ -107,20 +118,20 @@ impl Session {
             .map_err(Clone::clone)?;
         let cruise = prof.cruise_height(altitude).map_err(|e| e.to_string())?;
         let ground = p.ground.max(prof.base());
-        Ok((prof, Column::new(prof, ground, cruise).map_err(|e| e.to_string())?))
+        Ok((prof, Column::with_step(prof, ground, cruise, step).map_err(|e| e.to_string())?))
     }
 
     /// Heading, ground speed and limit when holding `track` at the fastest
     /// allowed speed. The heading depends on the speed and the speed on the
     /// heading, so repeat until they settle.
-    fn fly(&self, c: &Column, prof: &Profile, track: f64, s: &Settings, fixed: Option<f64>) -> Res<(Limit, f64, f64)> {
+    pub(crate) fn fly(&self, c: &Column, prof: &Profile, track: f64, s: &Settings, fixed: Option<f64>) -> Res<(Limit, f64, f64)> {
         let l = prof.at(c.cruise);
         let a0 = sound_speed(l.t);
         let mut heading = track;
         let mut out = None;
         for _ in 0..12 {
             let lim = c.limit(heading, s.buffer);
-            let mach = fixed.unwrap_or_else(|| flown(&lim, s.subsonic));
+            let mach = fixed.unwrap_or_else(|| flown(&lim, s));
             let (h, gs) = wind_triangle(track, mach * a0, (l.east, l.north))
                 .ok_or("the wind is too strong to hold this course")?;
             let change = (h - heading + 540.0).rem_euclid(360.0) - 180.0;
@@ -140,27 +151,25 @@ impl Session {
         let depart = num(q, "hour")?.max(0.0);
         let back = q["reverse"].as_bool().unwrap_or(false);
         let n = self.points.len();
-        let total = distance(self.a, self.b);
-        let leg = total / (n - 1) as f64;
+        let total = self.points[n - 1].along;
         let mut runs = Vec::new();
         for fixed in [None, Some(0.85)] {
-            let (mut t, mut last_gs) = (0.0_f64, None::<f64>);
+            let (mut t, mut last_gs, mut flown_m) = (0.0_f64, None::<f64>, 0.0);
             let mut rows = Vec::new();
             for k in 0..n {
                 let i = if back { n - 1 - k } else { k };
-                // Course from here to the destination. At the destination,
-                // the course from the start, reversed.
-                let end = if back { self.a } else { self.b };
-                let start = if back { self.b } else { self.a };
-                let here = self.points[i].pos;
-                let track = if k + 1 < n { course(here, end) } else { (course(here, start) + 180.0) % 360.0 };
+                let here = &self.points[i];
+                let track = here.course[back as usize];
+                let km = if back { total - here.along } else { here.along };
+                let leg = km - flown_m;
+                flown_m = km;
                 // Use the previous speed to estimate the arrival time here,
                 // then the average slowness of both ends.
                 let mut arrive = t + last_gs.map_or(0.0, |g| leg / g);
                 let mut got = Err(String::new());
                 for _ in 0..3 {
                     let hour = (depart + arrive / 3600.0).round() as usize;
-                    got = self.column(i, hour, s.altitude).and_then(|(prof, c)| {
+                    got = self.column(i, hour, s.altitude, s.step).and_then(|(prof, c)| {
                         let f = self.fly(&c, prof, track, &s, fixed)?;
                         Ok((hour, c.ground, f))
                     });
@@ -174,7 +183,7 @@ impl Session {
                 t = arrive;
                 last_gs = Some(gs);
                 rows.push(json!({
-                    "i": i, "lat": here.0, "lon": here.1, "km": leg * k as f64 / 1000.0,
+                    "i": i, "lat": here.pos.0, "lon": here.pos.1, "km": km / 1000.0,
                     "minutes": t / 60.0, "hour": hour, "track": track, "ground_m": ground,
                     "flown": mach, "ground_speed_kt": gs / KT,
                     "limit": limit_json(&lim),
@@ -185,13 +194,12 @@ impl Session {
         let (base, _) = runs.pop().unwrap();
         let (fast, rows) = runs.pop().unwrap();
         // Each point stands for the leg halves on either side of it.
-        let share = rows
-            .iter()
-            .enumerate()
-            .filter(|(_, r)| r["flown"].as_f64().unwrap() > 1.0)
-            .map(|(k, _)| if k == 0 || k == n - 1 { 0.5 } else { 1.0 })
+        let at = |k: usize| rows[k]["km"].as_f64().unwrap();
+        let share = (0..n)
+            .filter(|&k| rows[k]["flown"].as_f64().unwrap() > 1.0)
+            .map(|k| 0.5 * (at((k + 1).min(n - 1)) - at(k.saturating_sub(1))))
             .sum::<f64>()
-            / (n - 1) as f64;
+            / (total / 1000.0);
         Ok(json!({
             "km": total / 1000.0, "minutes": fast, "minutes_at_085": base,
             "supersonic_share": share, "depart": self.times.get(depart.round() as usize),
@@ -204,7 +212,7 @@ impl Session {
     fn spot(&self, q: &Value) -> Res<Value> {
         let s = settings(q)?;
         let (i, hour) = (num(q, "i")? as usize, num(q, "hour")? as usize);
-        let (prof, c) = self.column(i, hour, s.altitude)?;
+        let (prof, c) = self.column(i, hour, s.altitude, s.step)?;
         let heading = num(q, "heading")?;
         let lim = c.limit(heading, s.buffer);
         let vp = c.vp(heading);
@@ -232,7 +240,7 @@ impl Session {
         let heights: Vec<Value> = (0..=15)
             .filter_map(|k| {
                 let ft = 30_000.0 + 2_000.0 * k as f64;
-                let (_, c) = self.column(i, hour, ft * FT).ok()?;
+                let (_, c) = self.column(i, hour, ft * FT, s.step).ok()?;
                 let m = c.limit(heading, s.buffer);
                 Some(json!([ft, m.mach_buffered, m.mach_offtrack]))
             })
@@ -249,7 +257,7 @@ impl Session {
     /// Where the sound goes at a chosen Mach number.
     fn ray(&self, q: &Value) -> Res<Value> {
         let (i, hour) = (num(q, "i")? as usize, num(q, "hour")? as usize);
-        let (prof, c) = self.column(i, hour, settings(q)?.altitude)?;
+        let (prof, c) = self.column(i, hour, settings(q)?.altitude, Column::STEP)?;
         let mach = num(q, "mach")?;
         if !(1.0..=3.0).contains(&mach) || mach <= 1.0 {
             return Err("there is no shock wave at or below Mach 1".into());
@@ -281,19 +289,45 @@ impl Session {
     }
 }
 
-/// The speed to fly: the buffered limit if it is supersonic, otherwise the
+/// The speed to fly: the buffered limit if it is supersonic, up to the
+/// fastest this aircraft can go, otherwise the
 /// subsonic setting.
-fn flown(l: &Limit, subsonic: f64) -> f64 {
-    l.mach_buffered.filter(|&m| m > 1.0).unwrap_or(subsonic)
+fn flown(l: &Limit, s: &Settings) -> f64 {
+    l.mach_buffered.map(|m| m.min(s.top)).filter(|&m| m > 1.0).unwrap_or(s.subsonic)
 }
 
-fn limit_json(l: &Limit) -> Value {
+pub(crate) fn limit_json(l: &Limit) -> Value {
     json!({
         "heading": l.heading, "cutoff": l.mach_cutoff, "buffered": l.mach_buffered,
         "offtrack": l.mach_offtrack, "peak_m": l.z_peak, "safe_m": l.z_safe,
         "peak_speed_kt": l.vp_peak / KT, "headwind_kt": l.headwind0 / KT,
         "sound_speed_kt": l.a0 / KT,
     })
+}
+
+/// Equally spaced points along the shortest path through `stops`, `n` for each
+/// stretch: position, distance from the start (m), and the course forwards and
+/// backwards. A stop in the middle takes the course of the stretch ahead.
+pub(crate) fn path(stops: &[(f64, f64)], n: usize) -> Vec<((f64, f64), f64, [f64; 2])> {
+    let mut out: Vec<((f64, f64), f64, [f64; 2])> = Vec::new();
+    let mut before = 0.0;
+    let turn = |d: f64| (d + 180.0) % 360.0;
+    for w in stops.windows(2) {
+        let (a, b, d) = (w[0], w[1], distance(w[0], w[1]));
+        for i in 0..n {
+            let f = i as f64 / (n - 1) as f64;
+            let p = along(a, b, f);
+            let ahead = if i + 1 < n { course(p, b) } else { turn(course(p, a)) };
+            let back = if i > 0 { course(p, a) } else { turn(course(p, b)) };
+            if let (0, Some(stop)) = (i, out.last_mut()) {
+                stop.2[0] = ahead;
+                continue;
+            }
+            out.push((p, before + f * d, [ahead, back]));
+        }
+        before += d;
+    }
+    out
 }
 
 /// The points to ask the weather service about, and the terrain samples

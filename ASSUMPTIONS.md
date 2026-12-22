@@ -18,3 +18,10 @@ Things the results depend on that are not measured here.
 14. **Balloon station heights** missing from some older files are filled in from the station's other flights.
 15. **Old forecasts are kept with 13 of the 21 height levels.** Dropping the same levels from full forecasts moves the limit by 0.004 Mach rms at 35,000 and 45,000 ft and 0.005 at 55,000 ft.
 16. **Forecast allowance.** The page takes 0.0207 Mach plus 0.00019 for each hour ahead off the limit. 95% of forecast limits were no further above the balloon's limit than that. The page adds 10 hours to the time ahead, because a weather run is up to about 10 hours old when it can be downloaded. The allowance covers the forecast only. The signal length and the 0.006 Mach gap to NASA's limits are separate.
+17. **National planner weather** is read between points 0.5 degrees apart, which smooths narrow jet stream edges. The colours on the map are for one heading at a time.
+18. **National planner terrain** is the highest ground in each 0.1 degree square.
+19. **Climb, speeding up and descent are estimates.** One climb rate near the ground shrinks in a straight line to 500 ft/min at the highest altitude. That spare power lifts the aircraft or speeds it up. Weight, engine settings and the extra drag near Mach 1 are left out.
+20. **Airspeeds** are 250 knots below 10,000 ft and 300 knots above it, until the subsonic cruise Mach number is reached.
+21. **Descent** drops 1,000 ft for every 3 nautical miles, and slowing down takes about one second per knot.
+22. **The ordinary airliner** cruises at Mach 0.85 and 37,000 ft, takes off at 155 knots, lands at 140 and climbs at 3,000 ft/min near the ground. These are round numbers.
+23. **Aircraft figures** marked as assumed in `web/data/aircraft.json` are my estimates. That is every takeoff, landing and climb figure except Concorde's.

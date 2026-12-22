@@ -1,7 +1,7 @@
 # Work log
 
 ## Next
-Join the website branch, test everything together and get an independent review. When NASA's PCBoom arrives, run the F-18 case and a few routes against it. Nothing goes public until Brewster says so.
+Independent review of the joined product. When NASA's PCBoom arrives, run the F-18 case and a few routes against it. Nothing goes public until Brewster says so.
 
 ## 2026-12-21
 - Plan approved. Milestones 1 to 4 and issues 1 to 10 opened (repo is private).
@@ -13,6 +13,9 @@ Join the website branch, test everything together and get an independent review.
 - Page built and checked at desktop, tablet and phone sizes. README, open issues, quiz and automatic checks added.
 - Independent review done, 7 points fixed, studies run again. Details in REVIEWS.md.
 - Balloon study extended to 2016 to 2026, with a range on every share.
+- National planner built on the `site-national` branch: any of 430 airports, a national speed map, a departure comparison and NOAA weather. Hosting is set up and switched off.
 - Boom pressure added and checked against NASA TP-1122's equations and worked examples and one published PCBoom result. All Rust tests pass.
 - Limit for climbing and descending paths added to the physics core. It matches equation 2 of NASA TN D-235 and ray tracing of the whole shock cone. Level results did not change. Wording that said climbing lowers the limit was corrected.
 - Forecast study finished: 32 forecasts from 2026 out to 72 hours, and the first hours of archived forecasts from 2021 to 2026, against 9,246 balloon flights. The allowance was set on the 32 and covered 94.5 to 95.5% in each year of the archive.
+- Whole flights added to the national planner on the `full-flight` branch: takeoff, climb, speeding up, descent and landing, four aircraft or your own figures, up to four places to fly over and 26 ready-made routes. Bugs fixed on the way: flown speed up to 0.012 Mach over the limit when the air got colder within a step or the forecast hour changed, 254 knots just under 10,000 ft on the way down, and airport heights taken from nearby peaks.
+- `full-flight` merged into main. The national planner now takes the forecast allowance off by hours into the forecast instead of one fixed figure. All Rust tests and both page checks pass.

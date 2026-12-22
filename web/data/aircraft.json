@@ -1,0 +1,14 @@
+[
+{"id":"concorde","name":"Concorde","top_mach":2.04,"subsonic":0.95,"ceiling_ft":60000,"takeoff_kt":214,"landing_kt":162,"climb_fpm":5000,"range_nmi":3550,
+ "note":"Retired in 2003. The range is with full tanks. With a full load it is 2,760 nautical miles.","assumed":[],
+ "source":["Heritage Concorde","https://www.heritageconcorde.com/airframe-performance"]},
+{"id":"overture","name":"Boom Overture (planned)","top_mach":1.7,"subsonic":0.95,"ceiling_ft":60000,"takeoff_kt":200,"landing_kt":160,"climb_fpm":4000,"range_nmi":4250,
+ "note":"Not built yet, so these are the maker's targets.","assumed":["subsonic","takeoff_kt","landing_kt","climb_fpm"],
+ "source":["Boom Supersonic","https://boomsupersonic.com/overture"]},
+{"id":"x59","name":"NASA X-59","top_mach":1.4,"subsonic":0.95,"ceiling_ft":55000,"takeoff_kt":180,"landing_kt":160,"climb_fpm":6000,"range_nmi":null,
+ "note":"A research aircraft with one seat, shaped to make a quiet thump above this limit. Here it only flies where no boom lands.","assumed":["subsonic","takeoff_kt","landing_kt","climb_fpm"],
+ "source":["NASA","https://www.nasa.gov/blogs/quesst/2026/06/12/x-59-blog-061226/"]},
+{"id":"study","name":"NASA study airliner, Mach 1.6","top_mach":1.6,"subsonic":0.84,"ceiling_ft":47000,"takeoff_kt":180,"landing_kt":150,"climb_fpm":4000,"range_nmi":null,
+ "note":"A paper design NASA used in 2016 to plan supersonic routes. Its highest altitude here is the 47,000 ft it cruised at in that study.","assumed":["takeoff_kt","landing_kt","climb_fpm"],
+ "source":["NASA, 2016","https://ntrs.nasa.gov/citations/20160005998"]}
+]

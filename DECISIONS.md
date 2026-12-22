@@ -14,6 +14,16 @@
 | 2026-12-21 | Boom pressure is worked out for Concorde only | It is the only supersonic airliner with a published shape factor and measurements to check against |
 | 2026-12-21 | Show no pressure within 2 degrees of grazing | The theory gives infinity at the cutoff, and nobody has measured that peak |
 | 2026-12-21 | Ranges on the long-run shares come from leaving out one year at a time | Weather in neighbouring weeks is related, so counting every launch as independent would make the range too narrow |
+| 2026-12-21 | In the national planner every calculation runs in the reader's browser, and the host only serves files | No server to pay for or keep running, and a route typed in never leaves the reader's computer |
+| 2026-12-21 | National planner takes GFS from NOAA directly | Open-Meteo's free service is for non-commercial use, and companies may use this site |
+| 2026-12-21 | Forecast kept every 0.5 degrees out of GFS's 0.25 | 0.45 MB per hour. On 3,394 checks the limit was within 0.009 Mach of the full grid 95% of the time, 0.038 at worst |
+| 2026-12-21 | Ground is the highest point in each 0.1 degree square of GMTED2010 | Errs towards higher ground, which lowers the limit |
+| 2026-12-21 | Publishing needs a person to start it and a switch set to yes | Nothing goes public until Brewster says so |
 | 2026-12-21 | The physics can give a limit for a climbing or descending path, tested by tracing sound all round the shock cone | The flight scenario needs it, and the page was wrong to say climbing below the limit can put a boom on the ground |
 | 2026-12-21 | The safety margin applies in every direction the sound spreads, not only straight ahead | Without it some limits were up to 0.023 Mach too high |
 | 2026-12-21 | One forecast allowance for all heights and places, growing in a straight line with the hours ahead | The 95% mark was 0.027 to 0.028 Mach at 35,000, 45,000 and 55,000 ft. Set without one station and tried on it, the allowance covered 93% or more every time |
+| 2026-12-21 | A planned flight climbs below the speed of sound and speeds up level at cruise altitude | The quiet limit is for level flight, so this keeps every supersonic part inside what was checked. Concorde sped up while climbing |
+| 2026-12-21 | Speed up only when the quiet limit stays above Mach 1 for at least 200 km ahead, counting the distance spent speeding up and slowing down | Speeding up and slowing down for less gains almost nothing |
+| 2026-12-21 | Time saved is takeoff to landing against an airliner at Mach 0.85 and 37,000 ft | A cruise-only comparison at the same altitude left out the climb and flattered both |
+| 2026-12-21 | Aircraft with published figures only, and every assumed number is marked | A reader can check or change each one |
+| 2026-12-21 | No boom pressure for climbing, speeding up or descending | The pressure method covers steady flight, and focusing is not worked out |

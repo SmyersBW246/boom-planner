@@ -11,10 +11,17 @@
 | Earlier year-long study: mean cutoff Mach 1.111 and 1.115, mean saving 38 min | Liebhardt, Linke and Knaack, DLR, https://elib.dlr.de/143260/ | Opened |
 | Balloon soundings and file format | NOAA IGRA v2.2, https://www.ncei.noaa.gov/products/weather-balloon/integrated-global-radiosonde-archive | Data and format file opened; product page not read |
 | Forecasts and terrain | Open-Meteo, https://open-meteo.com (CC BY 4.0) | API used and replies checked |
+| Forecasts for the national planner | NOAA GFS 0.25 degree, https://www.nco.ncep.noaa.gov/pmb/products/gfs/ | Data used, and compared with Open-Meteo for the same hours: temperature 0.13 K apart on average, wind 0.42 m/s |
+| Terrain for the national planner | USGS GMTED2010, https://www.usgs.gov/coastal-changes-and-impacts/gmted2010 | Data used, checked against known peaks |
 | State outlines | us-atlas (US Census Bureau shapes), https://github.com/topojson/us-atlas | Data used |
 | Limit while climbing or descending | NASA TN D-235 (Lina and Maglieri, 1960), https://ntrs.nasa.gov/citations/19860065695 | Pages 8 and 9 read from the scan. Equation 2 matches this code, and one climb test in 1959 agreed with it |
+| Climb, supersonic speeds and descents for airline routes | NASA study of supersonic routes, 2016, https://ntrs.nasa.gov/citations/20160005998 | Read. Used for the study airliner and for how Concorde sped up |
+| Speed limit below 10,000 ft | 14 CFR 91.117, https://www.law.cornell.edu/cfr/text/14/91.117 | Read |
+| Concorde figures | Heritage Concorde, https://www.heritageconcorde.com/airframe-performance | Read. An enthusiasts' site, not the maker |
+| Boom Overture figures | Boom Supersonic, https://boomsupersonic.com/overture | Read. The maker's targets for an aircraft that has not flown |
+| X-59 figures | NASA, https://www.nasa.gov/blogs/quesst/2026/06/12/x-59-blog-061226/ | Read |
 | City names and populations | Natural Earth populated places, https://www.naturalearthdata.com | Data used |
-| Airport positions | OurAirports, https://ourairports.com/data/ | Data used |
+| Airport positions and heights | OurAirports, https://ourairports.com/data/ | Data used |
 | Typeface | B612, https://github.com/polarsys/b612 | Used through Fontsource |
 
 Earlier work exists, so this project does not claim to be first.
