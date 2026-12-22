@@ -1,7 +1,7 @@
 # Work log
 
 ## Next
-When NASA's PCBoom arrives, run the F-18 case and a few routes against it. Nothing goes public until Brewster says so.
+When NASA's PCBoom arrives, run the F-18 case and a few routes against it, with the rumble and secondary booms too. Nothing goes public until Brewster says so.
 
 ## 2026-12-21
 - Plan approved. Milestones 1 to 4 and issues 1 to 10 opened (repo is private).
@@ -32,3 +32,4 @@ When NASA's PCBoom arrives, run the F-18 case and a few routes against it. Nothi
 - Faster path search on the `one-site` branch. On request it bends the route to suit the wind and temperature while staying at or below the planned limit.
 - Faster paths tested on 123 days of old forecasts from 2022 to 2026, six routes and both speed margins (`results/bends.json`). With the safer margin 18% of flights gained a minute or more, 1.5 minutes typically and 6.4 at most, and no boom landed on a bent path. With the faster margin bent paths missed their limit more often than the shortest ones, and the page now says so.
 - Independent review of the fuel and path work. The planned speed was checked only on the outgoing course at a turn, so a sharp turn at a stop could put the plan over the limit coming in. It now keeps to the lowest limit on any course through the turn. Six smaller points were fixed too. Details in REVIEWS.md.
+- Rumble below the turning height and secondary booms added to the national planner, with the air up to 65 km as one more forecast file. The rumble was compared with 19 FaINT passes and the secondary booms with a 1979 FAA study. On December 22's weather, New York to Los Angeles and Miami to Seattle at 45,000 ft had at most 0.006 psf of rumble and no secondary boom at the places checked.

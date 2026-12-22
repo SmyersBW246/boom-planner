@@ -495,7 +495,7 @@ async function beyondRoute() {
       if (most > 0.11 || b.rumble?.psf > 0.11) over++;
     }
     const where = n > 1 ? `the ${n} places checked along the supersonic part` : 'the one place checked on the supersonic part';
-    out.textContent = `At ${where}, the rumble left on the ground is ${loud < 0.01 ? 'under 0.01' : `at most ${loud.toFixed(2)}`} lb/ft² by theory, and ${back ? `a secondary boom comes back down from ${back} of them` : 'no secondary boom comes back down'}. The FAA proposes to allow 0.11.${over ? ` The estimate is above that at ${over}.` : ''}`;
+    out.textContent = `At ${where}, the rumble left on the ground is ${loud < 0.01 ? 'under 0.01' : `at most ${loud.toFixed(2)}`} lb/ft² by theory, and ${back ? `a secondary boom comes back down from ${back} of them` : 'no secondary boom comes back down'}. The FAA proposes to allow 0.11. Flight tests have measured more than the theory gives with this much room, up to 0.10 under fighters.${over ? ` The estimate is above that at ${over}.` : ''}`;
   } catch (e) { if (alive()) out.textContent = `Rumble and secondary booms could not be checked. ${e.message}.`; }
 }
 

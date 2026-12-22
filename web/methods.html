@@ -2,7 +2,7 @@
 <p>An aircraft flying a little faster than sound can cruise without its boom reaching the ground. Air is usually warmer lower down, so sound travels faster there and the boom bends back up. The highest speed where this works is called the cutoff Mach number. It changes with the temperature and wind below the aircraft, and with the direction of flight. This tool works it out along a route across the contiguous United States.</p>
 
 <h2>What the quiet limit means</h2>
-<p>The quiet limit on this site is the fastest Mach number where the boom turns back at least one pressure wave length above the highest ground nearby, with the same room kept for sound heading off to the sides. The pressure wave length can be changed because it depends on the aircraft. Below the turning height a faint rumble can still carry down.</p>
+<p>The quiet limit on this site is the fastest Mach number where the boom turns back at least one pressure wave length above the highest ground nearby, with the same room kept for sound heading off to the sides. The pressure wave length can be changed because it depends on the aircraft. Below the turning height <a href="#beyond">a faint rumble</a> can still carry down.</p>
 <p>Every limit is rounded down. The edge with no margin is the speed where the boom would just touch the ground.</p>
 <p>The planned limit is lower again, because forecasts miss. It takes a forecast allowance off the quiet limit, 0.021 Mach at the start of a forecast and 0.025 a day ahead. The speed margin setting takes off another 0.015 to protect the whole route, and it is on unless you change it. The map, the flight and the comparison table all use the planned limit.</p>
 
@@ -70,6 +70,18 @@
 <li>The quiet limit does not depend on any of this.</li>
 </ul>
 
+<h2 id="beyond">Rumble and secondary booms</h2>
+<p>A boom that turns back can still be heard. A faint rumble leaks down below the turning height, and sound that heads up, or bounces off the ground, can bend back down from the warm, windy air up to 65 km high. The second kind is called a secondary boom. The FAA proposes the same 0.11 lb/ft² limit for both. The planner estimates them at up to 12 places on the supersonic part of a flight and at the speed you try. It does not lower the planned limit for either one.</p>
+<ul>
+<li>The rumble is worked out by passing the boom's pressure wave through the real wind and temperature below its turning height. Low notes leak further than high ones, so a long aircraft rumbles more than a fighter at the same distance.</li>
+<li>In standard air, theory gives a Concorde about 0.16 lb/ft² when it flies exactly at the quiet limit. That falls to 0.05 with half as much room again. The planned limit is lower than the quiet limit, which adds some of that room.</li>
+<li>The page shows the range measured under fighters beside the theory, because the two differ. Theory reads high close to the turning height and low far below it, and at the full safety margin the fighters measured several times more than it gives. No measurements for an airliner cruising this way were found, so its real rumble could be stronger than shown.</li>
+<li>Secondary booms are followed as rays through the forecast in three dimensions, out to about 500 miles. In air that is the same everywhere, a flight whose boom turns back cannot send one down from above either. Weather that changes along the way can let one land.</li>
+<li>They are most common flying with the winds near 50 km, which blow east in winter and west in summer, as <a href="https://elib.dlr.de/215589/">a DLR study</a> describes.</li>
+<li>The pressure of a secondary boom is a rough estimate. It is averaged over a strip 10 km wide, and it leaves out hills, the air's own damping and the change of shape where sound focuses. Where one lands can be off by 20 km or more.</li>
+<li>Sound returning from above 65 km is left out. <a href="https://acousticstoday.org/wp-content/uploads/2015/06/Concorde-Booms-and-the-Mysterious-East-Coast-Noises-Peter-H-Rogers-and-Domenic-J.-Maglieri.pdf">A 2015 article on Concorde's booms</a> puts it near 0.002 lb/ft².</li>
+</ul>
+
 <h2>What it was checked against</h2>
 <p>Charts of the first two checks, and of how often the weather allows quiet flight, are under <a href="#evidence">Studies and checks</a>.</p>
 <div class="scroll"><table>
@@ -84,6 +96,9 @@
 <tr><td>Forecast spacing of half a degree against the full quarter degree</td><td>95% within 0.009 Mach. The largest difference was 0.038.</td></tr>
 <tr><td>Boom pressure in a worked example from NASA TP-1122</td><td>Within 4%. For Concorde at Mach 1.97 it reads high, 103 Pa against about 78 Pa measured.</td></tr>
 <tr><td>How the boom fades to each side, against a published result from PCBoom, NASA's boom program</td><td>Within 2% of the peak pressure for one F-18 case read off a graph. PCBoom itself has not been run here.</td></tr>
+<tr><td>Rumble under 19 F-18 passes in the FaINT flight tests where the boom turned back above the ground</td><td>Theory was above every measurement when the boom turned back within about half the safety margin of the ground, and below every one just past the full margin. Halfway it gives 0.05 to 0.15 lb/ft², against 0.07 measured.</td></tr>
+<tr><td>A secondary boom ray worked out for a 1979 FAA study of Concorde near Boston</td><td>Travel time and turning height within 3%, and distance within 4% of 279 km.</td></tr>
+<tr><td>Pressure of secondary booms in the same 1979 weather</td><td>About 0.2 to 0.4 lb/ft², measured from zero to the peak. The study's monthly averages were 0.11 to 0.20 and its largest was 0.69, both measured from the lowest to the highest pressure, which is up to twice as much. The estimate reads high.</td></tr>
 </tbody></table></div>
 
 <h2>The chance for a whole route</h2>
@@ -106,6 +121,7 @@
 <ul>
 <li>The quiet limit is for steady, level flight. Climbing raises it a little and descending lowers it, as <a href="https://ntrs.nasa.gov/citations/19860065695">NASA TN D-235</a> shows. Planned flights stay below the speed of sound while they climb and descend.</li>
 <li>Speeding up or turning above the limit can focus the boom and make it louder. The site does not work that out.</li>
+<li>The rumble and secondary booms are estimates for information, and the planned limit does not depend on them.</li>
 <li>Turbulence, and small weather features the forecast cannot see, can move the turning height.</li>
 <li>It does not know about airspace, traffic or storms. It warns when a route is longer than an aircraft's published range, where there is one.</li>
 <li>Fuel and engine checks only cover the aircraft with enough published figures, and they do not change the flight. The climb stays the same even when the engines would need longer.</li>
@@ -122,6 +138,7 @@
 <li>Cutoff theory follows <a href="https://ntrs.nasa.gov/citations/19740023383">NASA CR-2417</a>, and <a href="https://elib.dlr.de/143260/">a DLR study of cutoff flight</a> informed the safety margin.</li>
 <li>Flight test limits are from <a href="https://ntrs.nasa.gov/citations/20160007348">NASA's FaINT report</a>.</li>
 <li>Boom pressure follows <a href="https://ntrs.nasa.gov/citations/19780012135">NASA TP-1122</a>.</li>
+<li>Secondary booms were checked against <a href="https://archive.org/details/DTIC_ADA088160">FAA report FAA-AEE-80-22</a>.</li>
 <li>Balloon soundings are from the <a href="https://www.ncei.noaa.gov/products/weather-balloon/integrated-global-radiosonde-archive">NOAA Integrated Global Radiosonde Archive</a>.</li>
 <li>Ground height is from <a href="https://www.usgs.gov/coastal-changes-and-impacts/gmted2010">USGS GMTED2010</a>.</li>
 <li>State outlines are from the US Census Bureau, cities from <a href="https://www.naturalearthdata.com/">Natural Earth</a> and airports from <a href="https://ourairports.com/data/">OurAirports</a>.</li>

@@ -354,3 +354,16 @@ pub struct Carpet {
     pub left: f64,
     pub right: f64,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::airy;
+
+    /// Values from the NIST Digital Library of Mathematical Functions, 9.
+    #[test]
+    fn airy_matches_known_values() {
+        for (x, known) in [(0.0, 0.355_028), (1.0, 0.135_292), (5.0, 1.083_44e-4)] {
+            assert!((airy(x) / known - 1.0).abs() < 0.005, "{x} {}", airy(x));
+        }
+    }
+}
