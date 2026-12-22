@@ -126,17 +126,18 @@ impl Session {
         Ok(Air { a: sound_speed(mix(a.0, b.0)), wind: (mix(a.1, b.1), mix(a.2, b.2)), track })
     }
 
-    fn field_height(&self, i: usize, hour: usize) -> Res<f64> {
+    /// Pressure altitude of the airport at a route point.
+    fn field_height(&self, i: usize, hour: usize, known: Option<f64>) -> Res<f64> {
         let prof = self.points[i].hours.get(hour).ok_or("the forecast does not reach this time")?.as_ref().map_err(Clone::clone)?;
-        Ok(standard_height(prof.at(prof.base()).p))
+        Ok(standard_height(prof.at(prof.base()).p) + known.map_or(0.0, |k| k - prof.base()))
     }
 
-    fn march(&self, c: &Craft, cruise: f64, lim: &mut Limits) -> Res<Vec<Step>> {
+    fn march(&self, c: &Craft, cruise: f64, fields: [Option<f64>; 2], lim: &mut Limits) -> Res<Vec<Step>> {
         let n = self.points.len();
         let total = self.points[n - 1].along;
         let pace = 0.8 * 340.0; // only to guess the landing hour for the airport's pressure
-        let field = self.field_height(n - 1, lim.hour(total / pace).min(self.times.len() - 1))?;
-        let (mut t, mut x, mut h) = (0.0, 0.0, self.field_height(0, lim.hour(0.0))?);
+        let field = self.field_height(n - 1, lim.hour(total / pace).min(self.times.len() - 1), fields[1])?;
+        let (mut t, mut x, mut h) = (0.0, 0.0, self.field_height(0, lim.hour(0.0), fields[0])?);
         let mut v = mach_of(c.takeoff, h) * self.air(0.0, h, lim.hour(0.0))?.a;
         let (mut out, mut down, mut fast, mut settled) = (Vec::<Step>::new(), false, false, false);
         let mut level = false;
@@ -152,14 +153,14 @@ impl Session {
             let mut phase;
             let (dh, dv);
             if down {
-                let cas = if h > TEN { HIGH } else { LOW };
-                // Slow from the 10,000 ft limit to landing speed over the last 3,000 ft.
-                let low = ((h - field) / (3_000.0 * FT)).clamp(0.0, 1.0);
-                let ramp = ((h - TEN) / (2_000.0 * FT)).clamp(0.0, 1.0);
-                let cas = if h > TEN { LOW + (cas - LOW) * ramp } else { c.landing + (LOW - c.landing) * low };
-                let want = mach_of(cas, h).min(c.subsonic) * air.a;
-                dv = (want - v).clamp(-1.5 * BRAKE * DT, BRAKE * DT);
                 dh = (field + (left - gs * DT).max(0.0) * SLOPE - h).min(0.0);
+                let next = h + dh;
+                // Down to 250 knots shortly before 10,000 ft, then to landing speed over the last 3,000 ft.
+                let low = ((next - field) / (3_000.0 * FT)).clamp(0.0, 1.0);
+                let ramp = ((next - TEN - 1_000.0 * FT) / (3_000.0 * FT)).clamp(0.0, 1.0);
+                let cas = (LOW + (HIGH - LOW) * ramp).min(c.landing + (HIGH - c.landing) * low);
+                let want = mach_of(cas, next).min(c.subsonic) * air.a;
+                dv = (want - v).clamp(-1.5 * BRAKE * DT, BRAKE * DT);
                 phase = if h > TEN { 6 } else { 7 };
             } else if h < cruise && !level {
                 let plan = |h: f64| mach_of(if h < TEN { LOW } else { HIGH }, h).min(c.subsonic) * air.a;
@@ -177,7 +178,9 @@ impl Session {
             } else {
                 level = true;
                 h = cruise;
-                let slow = c.subsonic * air.a;
+                // The air at the end of this step may be colder, which raises the Mach number.
+                let sound = air.a.min(self.air((x + gs * DT).min(total), h, hour)?.a);
+                let slow = c.subsonic * sound;
                 let bleed = |vi: f64, d: f64| (vi * vi + 2.0 * BRAKE * d.max(0.0) * v / gs).sqrt();
                 // Between two points the lower limit counts, so a point's limit starts at the point before.
                 let mut want = f64::INFINITY;
@@ -186,14 +189,19 @@ impl Session {
                 for i in from..n {
                     let start = self.points[i.saturating_sub(1).max(from)].along - x;
                     if !quiet || start > WORTH { break; }
-                    let m = lim.at(i, t + (self.points[i].along - x).max(0.0) / gs)?.0.mach_buffered.unwrap_or(0.0).min(c.top);
-                    if m > 1.0 { want = want.min(bleed(m * air.a, start)); }
+                    // The forecast hour can change on the way, so the lower limit of a few minutes either side counts.
+                    let due = t + (self.points[i].along - x).max(0.0) / gs;
+                    let mut m = c.top;
+                    for at in [due - 120.0, due + 120.0] {
+                        m = m.min(lim.at(i, at.max(t))?.0.mach_buffered.unwrap_or(0.0));
+                    }
+                    if m > 1.0 { want = want.min(bleed(m * sound, start - gs * DT)); }
                     else if !fast || start <= 0.0 { quiet = false; }
                     else { want = want.min(bleed(slow, start - gs * DT)); }
                 }
                 if !fast && top < WORTH { quiet = false; }
                 want = if quiet { want.min(bleed(slow, top - gs * DT)) } else { slow };
-                let supersonic = quiet && want > air.a;
+                let supersonic = quiet && want > sound;
                 if supersonic && !fast { fast = true; settled = false; }
                 let change = (want - v).clamp(-BRAKE * DT, c.power(h) * G / v * DT);
                 phase = if supersonic {
@@ -227,10 +235,12 @@ impl Session {
         if set.altitude > craft.ceiling + 1.0 {
             return Err("this aircraft cannot fly that high".into());
         }
+        // Airport heights, when known. The forecast's ground is the highest point nearby.
+        let fields = [0, 1].map(|k| q["fields_ft"][k].as_f64().map(|f| f * FT));
         let depart = num(q, "hour")?.max(0.0);
         let mut lim = Limits { s: self, set: &set, depart, known: HashMap::new() };
-        let steps = self.march(&craft, set.altitude, &mut lim)?;
-        let base = self.march(&AIRLINER, AIRLINER_CRUISE, &mut lim)?;
+        let steps = self.march(&craft, set.altitude, fields, &mut lim)?;
+        let base = self.march(&AIRLINER, AIRLINER_CRUISE, fields, &mut lim)?;
         let total = self.points[self.points.len() - 1].along;
         let end = steps[steps.len() - 1].t;
 

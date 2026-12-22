@@ -190,7 +190,9 @@ fn the_map_and_the_comparison_agree_with_the_route() {
     let spot = ask(&mut p, with(json!({ "op": "spot", "i": 0 })));
     assert!((mach[2000].as_f64().unwrap() - spot["limit"]["buffered"].as_f64().unwrap()).abs() < 2e-4);
     let c = ask(&mut p, with(json!({ "op": "compare", "altitudes": [41000, 45000, 10000] })));
-    let r = ask(&mut p, with(json!({ "op": "route" })));
+    assert!(c["rows"][0]["why"].is_string(), "no craft was given");
+    let c = ask(&mut p, with(json!({ "op": "compare", "altitudes": [41000, 45000, 10000], "craft": concorde() })));
+    let r = ask(&mut p, with(json!({ "op": "flight", "craft": concorde() })));
     assert_eq!(c["rows"][1]["minutes"], r["minutes"]);
     assert!(c["rows"][2]["why"].is_string());
 }
@@ -218,5 +220,81 @@ fn higher_ground_never_raises_the_limit() {
                 }
             }
         }
+    }
+}
+
+fn concorde() -> Value {
+    json!({ "top_mach": 2.04, "subsonic": 0.95, "ceiling_ft": 60000, "takeoff_kt": 214, "landing_kt": 162, "climb_fpm": 5000 })
+}
+
+fn fly(p: &mut Planner, stops: Value, alt: f64, craft: Value) -> Value {
+    ask(p, json!({ "op": "path", "stops": stops }));
+    ask(p, json!({ "op": "flight", "hour": 0, "alt_ft": alt, "signal_m": 100, "craft": craft, "fields_ft": [5434, 13] }))
+}
+
+/// Whatever the aircraft, height and direction, the flight obeys its own rules.
+#[test]
+fn a_whole_flight_keeps_to_its_limits() {
+    let mut p = planner(12);
+    let mut slow = concorde();
+    slow["top_mach"] = json!(1.05);
+    slow["climb_fpm"] = json!(2500);
+    let near = [40.2, -100.0];
+    for stops in [json!([DEN, JFK]), json!([JFK, DEN]), json!([DEN, ATL, JFK]), json!([DEN, near])] {
+        for alt in [35e3, 45e3, 60e3] {
+            for craft in [concorde(), slow.clone()] {
+                let f = fly(&mut p, stops.clone(), alt, craft.clone());
+                assert!(f["error"].is_null(), "{}", f["error"]);
+                let sum = |k: &str| f["phases"].as_array().unwrap().iter().map(|x| x[k].as_f64().unwrap()).sum::<f64>();
+                assert!((sum("minutes") - f["minutes"].as_f64().unwrap()).abs() < 1e-6);
+                assert!((sum("km") - f["km"].as_f64().unwrap()).abs() < 1e-6);
+                assert!(f["top_mach"].as_f64().unwrap() <= craft["top_mach"].as_f64().unwrap() + 1e-9);
+                for r in f["points"].as_array().unwrap() {
+                    let m = r["flown"].as_f64().unwrap();
+                    if m > 1.0 {
+                        assert!(m <= r["limit"]["buffered"].as_f64().unwrap() + 1e-3, "{m} over {}", r["limit"]);
+                        assert!((r["altitude_ft"].as_f64().unwrap() - alt).abs() < 1.0);
+                    }
+                }
+                let trace = f["trace"].as_array().unwrap();
+                let v = |r: &Value, k: usize| r[k].as_f64().unwrap();
+                for w in trace.windows(2) {
+                    assert!(v(&w[1], 0) > v(&w[0], 0) && v(&w[1], 1) > v(&w[0], 1));
+                }
+                for r in trace {
+                    assert!(v(r, 2) <= alt + 1.0);
+                    assert!(v(r, 2) > 10_000.0 || v(r, 4) < 250.5, "{} knots at {} ft", v(r, 4), v(r, 2));
+                    assert!(v(r, 3) <= 1.0 || (v(r, 2) - alt).abs() < 1.0);
+                }
+                assert!((v(&trace[0], 2) - 5434.0).abs() < 60.0 && (v(trace.last().unwrap(), 2) - 13.0).abs() < 60.0);
+                assert!((v(&trace[0], 4) - 214.0).abs() < 0.5 && (v(trace.last().unwrap(), 4) - 162.0).abs() < 6.0);
+            }
+        }
+    }
+}
+
+/// With no weather change the time follows from the speeds, which a hand sum can check.
+#[test]
+fn flight_time_is_close_to_a_hand_sum() {
+    let mut p = planner(12);
+    let mut plane = concorde();
+    plane["top_mach"] = json!(0.95);
+    let f = fly(&mut p, json!([JFK, DEN]), 45e3, plane);
+    let cruise = f["phases"].as_array().unwrap().iter().find(|x| x["phase"] == "subsonic").unwrap();
+    // West wind of 0.002 per metre of height at 45,000 ft, flying west, 295.07 m/s sound speed.
+    let speed = 0.95 * 295.07 - 0.002 * 45e3 * FT;
+    let minutes = cruise["km"].as_f64().unwrap() * 1000.0 / speed / 60.0;
+    assert!((cruise["minutes"].as_f64().unwrap() / minutes - 1.0).abs() < 0.01, "{cruise} against {minutes}");
+    assert_eq!(f["times_supersonic"], 0);
+}
+
+#[test]
+fn impossible_aircraft_are_refused_in_plain_words() {
+    let mut p = planner(12);
+    for (k, v) in [("top_mach", json!(9)), ("subsonic", json!(1.2)), ("climb_fpm", json!(0)), ("landing_kt", json!(null)), ("ceiling_ft", json!(40000))] {
+        let mut c = concorde();
+        c[k] = v;
+        let f = fly(&mut p, json!([DEN, JFK]), 45e3, c);
+        assert!(f["error"].is_string(), "{k} gave {f}");
     }
 }
