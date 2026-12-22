@@ -11,6 +11,7 @@ use boom_core::{sound_speed, Limit, FT, KT};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
+use crate::fuel::{Moment, Plane};
 use crate::session::{limit_json, num, settings, Res, Session, Settings};
 
 /// Seconds between steps.
@@ -32,6 +33,7 @@ const WORTH: f64 = 200_000.0;
 pub(crate) const PHASES: [&str; 8] =
     ["takeoff", "climb", "subsonic", "accelerate", "supersonic", "slow", "descent", "landing"];
 
+#[derive(Clone, Copy)]
 struct Craft {
     /// Fastest Mach number, and the one flown where no quiet supersonic speed exists.
     top: f64,
@@ -246,6 +248,21 @@ impl Session {
         let depart = num(q, "hour")?.max(0.0);
         let mut lim = Limits { s: self, set: &set, depart, known: HashMap::new() };
         let steps = self.march(&craft, set.altitude, fields, &mut lim)?;
+        let fuel = match &q["craft"]["fuel"] {
+            Value::Null => Value::Null,
+            f => {
+                let plane = Plane::read(f)?;
+                let plan = |steps: &[Step]| {
+                    let path: Vec<_> = steps.iter().map(|s| Moment { t: s.t, h: s.h, mach: s.mach }).collect();
+                    plane.plan(&path, &steps.iter().map(|s| s.phase).collect::<Vec<_>>(), &PHASES)
+                };
+                let mut out = plan(&steps);
+                // The same aircraft on the same path, never passing the speed of sound.
+                let slow = Craft { top: craft.subsonic, ..craft };
+                out["subsonic_only_kg"] = plan(&self.march(&slow, set.altitude, fields, &mut lim)?)["used_kg"].clone();
+                out
+            }
+        };
         let base = self.march(&AIRLINER, AIRLINER_CRUISE, fields, &mut lim)?;
         let total = self.points[self.points.len() - 1].along;
         let end = steps[steps.len() - 1].t;
@@ -293,7 +310,7 @@ impl Session {
             "km": total / 1000.0, "minutes": end / 60.0, "minutes_airliner": base[base.len() - 1].t / 60.0,
             "supersonic_share": quick / total, "times_supersonic": times,
             "top_mach": steps.iter().map(|s| s.mach).fold(0.0, f64::max),
-            "depart": self.times.get(depart.round() as usize), "phases": phases, "points": rows, "trace": trace,
+            "depart": self.times.get(depart.round() as usize), "phases": phases, "points": rows, "trace": trace, "fuel": fuel,
         }))
     }
 }
