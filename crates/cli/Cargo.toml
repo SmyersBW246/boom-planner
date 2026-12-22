@@ -12,3 +12,4 @@ path = "src/main.rs"
 boom-core = { path = "../core" }
 boom-data = { path = "../data" }
 serde_json = "1"
+flate2 = "1"

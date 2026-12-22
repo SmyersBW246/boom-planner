@@ -3,6 +3,7 @@ use boom_data::session::App;
 use serde_json::{json, Value};
 use std::process::{Command, ExitCode};
 
+mod past;
 mod studies;
 
 pub type Res<T> = Result<T, String>;
@@ -13,7 +14,8 @@ boom ask FILE JSON                   one raw question about a saved forecast
 boom years DIR OUT.json              how often it works, from years of balloons (NOAA IGRA)
 boom download DIR                    past forecasts for the error study (slow)
 boom faint FILE OUT.json             compare with NASA's 2012 flights
-boom forecast DIR OUT.json           forecast against balloons (downloads)";
+boom forecast DIR OUT.json           forecast against balloons (downloads)
+boom past DIR OUT.json               old NOAA forecasts and whole routes";
 
 /// Downloads with curl, which ships with Windows, macOS and most Linuxes.
 pub fn fetch(url: &str) -> Res<String> {
@@ -130,6 +132,7 @@ fn run(a: &[String]) -> Res<()> {
         "faint" => studies::faint(arg(1)?, arg(2)?),
         "download" => studies::download(arg(1)?),
         "thin" => studies::thin(&a[1..]),
+        "past" => past::past(arg(1)?, arg(2)?),
         "forecast" => studies::forecast(arg(1)?, arg(2)?),
         _ => Err(HELP.into()),
     }

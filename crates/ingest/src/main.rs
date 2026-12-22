@@ -2,6 +2,7 @@
 //!
 //! boom-ingest OUT_DIR [--hours 48] [--run YYYYMMDDHH] [--source nomads|s3]
 //! boom-ingest ask DIR JSON...
+//! boom-ingest past DIR     old forecasts for the error study, 2022 on
 //!
 //! NOMADS cuts out the country before sending it (about 4 MB an hour). The
 //! open data bucket on S3 sends whole-globe fields (about 75 MB an hour) and
@@ -14,7 +15,7 @@ use flate2::{read::GzDecoder, write::GzEncoder, Compression};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::path::Path;
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -42,9 +43,9 @@ fn names(run: i64) -> (String, String) {
     (s[..10].replace('-', ""), s[11..13].to_string())
 }
 
-fn s3_file(run: i64, f: i64) -> String {
+fn s3_file(run: i64, f: i64, grid: &str) -> String {
     let (d, h) = names(run);
-    format!("{S3}/gfs.{d}/{h}/atmos/gfs.t{h}z.pgrb2.0p25.f{f:03}")
+    format!("{S3}/gfs.{d}/{h}/atmos/gfs.t{h}z.pgrb2.{grid}.f{f:03}")
 }
 
 fn from_nomads(run: i64, f: i64) -> Res<Vec<u8>> {
@@ -68,7 +69,11 @@ fn from_nomads(run: i64, f: i64) -> Res<Vec<u8>> {
 }
 
 fn from_s3(run: i64, f: i64) -> Res<Vec<u8>> {
-    let url = s3_file(run, f);
+    s3_fields(run, f, "0p25")
+}
+
+fn s3_fields(run: i64, f: i64, grid: &str) -> Res<Vec<u8>> {
+    let url = s3_file(run, f, grid);
     let index = String::from_utf8(curl(&[&format!("{url}.idx")])?).map_err(|_| "unreadable index")?;
     let rows: Vec<Vec<&str>> = index.lines().map(|l| l.split(':').collect()).collect();
     let start = |r: &Vec<&str>| r.get(1).and_then(|s| s.parse::<u64>().ok()).ok_or("bad index line");
@@ -84,12 +89,23 @@ fn from_s3(run: i64, f: i64) -> Res<Vec<u8>> {
             _ => parts.push((a, b)),
         }
     }
-    let mut out = Vec::new();
-    for (a, b) in parts {
-        let range = format!("{a}-{}", b.map_or(String::new(), |b| (b - 1).to_string()));
-        out.extend(curl(&["-r", &range, &url])?);
+    // One curl for all pieces, so that they share a connection.
+    let one = |&(a, b): &(u64, Option<u64>)| {
+        let end = b.map_or(String::new(), |b| (b - 1).to_string());
+        format!("url = \"{url}\"\nrange = \"{a}-{end}\"\nfail\nsilent\nshow-error\nmax-time = 120\nretry = 2\n")
+    };
+    let config = parts.iter().map(one).collect::<Vec<_>>().join("next\n");
+    let mut child = Command::new("curl")
+        .args(["--fail-early", "-K", "-"])
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
+        .spawn().map_err(|e| format!("could not run curl: {e}"))?;
+    child.stdin.take().ok_or("no input to curl")?.write_all(config.as_bytes()).map_err(|e| e.to_string())?;
+    let o = child.wait_with_output().map_err(|e| e.to_string())?;
+    let known: u64 = parts.iter().filter_map(|&(a, b)| Some(b? - a)).sum();
+    if !o.status.success() || (o.stdout.len() as u64) < known {
+        return Err(format!("{url}: {}", String::from_utf8_lossy(&o.stderr).trim()));
     }
-    Ok(out)
+    Ok(o.stdout)
 }
 
 fn wanted(var: &str, level: &str) -> bool {
@@ -186,7 +202,7 @@ fn newest(hours: i64) -> Res<i64> {
     for back in 0..6 {
         let run = (t / 21_600 - back) * 21_600;
         let last = t / 3600 - run / 3600 + hours;
-        if curl(&["-I", &format!("{}.idx", s3_file(run, last))]).is_ok() {
+        if curl(&["-I", &format!("{}.idx", s3_file(run, last, "0p25"))]).is_ok() {
             return Ok(run);
         }
     }
@@ -295,6 +311,57 @@ fn ask(args: &[String]) -> Res<()> {
     Ok(())
 }
 
+const DAY: i64 = 86_400;
+
+/// Midnight runs for the error study. January to March every 8 days, because
+/// that is where the first study had nothing, and every 20 days otherwise.
+/// 2022 is the first full year of the present model (GFS 16).
+fn old_runs() -> Vec<i64> {
+    let (first, last) = (18_993 * DAY, 20_796 * DAY); // 2022-01-01 to 2026-12-09
+    let month = |t: i64| stamp(t)[5..7].parse::<i64>().unwrap_or(0);
+    let mut out: Vec<i64> = Vec::new();
+    let mut t = first;
+    while t <= last {
+        out.push(t);
+        t += if month(t) <= 3 { 8 } else { 20 } * DAY;
+    }
+    out
+}
+
+/// `boom-ingest past DIR`: each old run 12 to 72 hours ahead, and the starting
+/// weather of the runs one and two days later to compare whole routes with.
+/// Half-degree files hold the same points as the website's grid. Files already
+/// here are skipped, so a stopped download can carry on.
+fn past(dir: &str) -> Res<()> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let jobs: Vec<(i64, i64)> = old_runs().into_iter()
+        .flat_map(|r| [(r, 12), (r, 24), (r, 36), (r, 48), (r, 72), (r + DAY, 0), (r + 2 * DAY, 0)]).collect();
+    let (next, bad) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    std::thread::scope(|s| {
+        for _ in 0..2 * WORKERS {
+            s.spawn(|| while let Some(&(run, f)) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) {
+                let (d, h) = names(run);
+                let path = format!("{dir}/{d}{h}-f{f:03}.bpg");
+                if Path::new(&path).exists() {
+                    continue;
+                }
+                let got = s3_fields(run, f, "0p50").and_then(|b| read(b, run, run + f * 3600)?.encode()).and_then(|b| {
+                    let mut z = GzEncoder::new(Vec::new(), Compression::default());
+                    let b = z.write_all(&b).and_then(|_| z.finish()).map_err(|e| e.to_string())?;
+                    let part = format!("{path}.part");
+                    std::fs::write(&part, b).and_then(|_| std::fs::rename(&part, &path)).map_err(|e| e.to_string())
+                });
+                if let Err(e) = got {
+                    bad.fetch_add(1, Ordering::Relaxed);
+                    eprintln!("{d} hour {f}: {e}");
+                }
+            });
+        }
+    });
+    println!("{} files wanted, {} failed", jobs.len(), bad.load(Ordering::Relaxed));
+    Ok(())
+}
+
 /// `boom-ingest check`: how far the site's half-degree grid is from the full
 /// quarter-degree forecast, at the points in the middle of each square, where
 /// the difference is largest. Also the cost of the coarser height step.
@@ -356,6 +423,7 @@ fn main() -> ExitCode {
     let done = match args.first().map(String::as_str) {
         Some("ask") => ask(&args[1..]),
         Some("check") => compare(),
+        Some("past") => args.get(1).ok_or("usage: boom-ingest past DIR".to_string()).and_then(|d| past(d)),
         _ => run(),
     };
     match done {
