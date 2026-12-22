@@ -20,3 +20,10 @@ When NASA's PCBoom arrives, run the F-18 case and a few routes against it. Nothi
 - Whole flights added to the national planner on the `full-flight` branch: takeoff, climb, speeding up, descent and landing, four aircraft or your own figures, up to four places to fly over and 26 ready-made routes. Bugs fixed on the way: flown speed up to 0.012 Mach over the limit when the air got colder within a step or the forecast hour changed, 254 knots just under 10,000 ft on the way down, and airport heights taken from nearby peaks.
 - `full-flight` merged into main. The national planner now takes the forecast allowance off by hours into the forecast instead of one fixed figure. All Rust tests and both page checks pass.
 - Independent review of the joined product. No quiet limit was exceeded on about 5,300 random flights. Fixed wording that credited the forecast allowance to six years of data when it was set on April to December 2026, and added a check by season. January to March came out at 93%.
+
+## 2026-12-22
+- Planned speeds in the national planner now have the forecast allowance taken off. The route page still times its cruise at the quiet limit and shows the lower speed to hold beside it.
+- Winter forecasts tested out to 72 hours with 861 NOAA forecast files from 2022 to 2026. The allowance held for 95% of limits half a day or more ahead, so it stays as it was.
+- Chance of no boom anywhere on a route worked out from about 8,800 simulated flights for each forecast age. It is 76% a day ahead with the allowance and 95% with another 0.015 Mach off, which is now the default in the national planner. Results are in `results/past.json`.
+- Independent review of this work found the route points were too far apart and misses were linked over too long a distance, which flattered the chance. Both were changed and the study was run again.
+- Fixed a sentence on the planner that added the extra margin to the figure measured against balloons.

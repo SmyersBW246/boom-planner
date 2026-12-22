@@ -36,6 +36,7 @@
       </div>
       <div class="slide"><label for="dep">Departure</label><output id="dep-out" for="dep"></output><input type="range" id="dep" min="0" max="1" step="1" value="0"><p id="dep-local" class="quiet"></p></div>
       <div class="slide"><label for="alt">Cruise altitude</label><output id="alt-out" for="alt"></output><input type="range" id="alt" min="30000" max="60000" step="1000" value="45000"></div>
+      <div class="slide"><label for="care">Speed margin</label><select id="care"><option value="0.015">Whole route, safer</option><option value="0">Each place, faster</option></select><p class="quiet">The safer choice flies 0.015 Mach slower, so a boom is less likely to land anywhere on the way.</p></div>
       <div class="slide"><label for="signal">Pressure wave length</label><output id="signal-out" for="signal"></output><input type="range" id="signal" min="100" max="500" step="10" value="300"><p class="quiet">Length of the aircraft's pressure wave. Longer waves need more room above the ground.</p></div>
     </form>
     <figure class="mapbox">

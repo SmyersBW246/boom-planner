@@ -27,3 +27,7 @@
 | 2026-12-21 | Time saved is takeoff to landing against an airliner at Mach 0.85 and 37,000 ft | A cruise-only comparison at the same altitude left out the climb and flattered both |
 | 2026-12-21 | Aircraft with published figures only, and every assumed number is marked | A reader can check or change each one |
 | 2026-12-21 | No boom pressure for climbing, speeding up or descending | The pressure method covers steady flight, and focusing is not worked out |
+| 2026-12-22 | Planned speeds in the national planner use the limit with the forecast allowance taken off | At the quiet limit itself a boom would still land 5 to 14% of the time |
+| 2026-12-22 | Keep the present allowance all year | On 861 forecast files from 2022 to 2026 it held for 95% of limits in January to March at 12 hours or more ahead, the same as the other seasons |
+| 2026-12-22 | Take another 0.015 Mach off by default to protect the whole route, with a setting to turn it off | It raises the average chance of no boom anywhere from 76% to 95% a day ahead |
+| 2026-12-22 | Count a route as a point every 20 km when working out that chance | The first version used 80 km, and the independent review showed that made the chance look too good |

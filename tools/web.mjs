@@ -11,7 +11,9 @@ const json = p => JSON.parse(fs.readFileSync(p, 'utf8'));
 const wasm = fs.readFileSync('target/wasm32-unknown-unknown/release/boom_web.wasm');
 const terrain = fs.readFileSync('web/data/terrain.bin');
 const code = fs.readFileSync('Cargo.toml', 'utf8').match(/^version\s*=\s*"(.+?)"/m)?.[1] ?? '0.1.0';
-const data = { MAP: json('site/data/map.json'), AIRPORTS: json('web/data/airports.json'), AIRCRAFT: json('web/data/aircraft.json'), ROUTES: json('web/data/routes.json'), MARGIN: json('results/forecast.json').margin, BUILT: code };
+const data = { MAP: json('site/data/map.json'), AIRPORTS: json('web/data/airports.json'), AIRCRAFT: json('web/data/aircraft.json'), ROUTES: json('web/data/routes.json'), MARGIN: json('results/forecast.json').margin,
+  // The chance of a boom somewhere on a flight, as [hours ahead, start, rate per 1,000 km above Mach 1], by extra margin.
+  RATES: Object.groupBy(json('results/past.json').flights.map(f => ({ extra: f.extra, row: [f.hours_ahead, f.rule.start, f.rule.per_1000_km] })), f => f.extra), BUILT: code };
 
 const js = modules => ({
   name: 'virtual',

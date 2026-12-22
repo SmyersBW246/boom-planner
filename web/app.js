@@ -1,6 +1,6 @@
 // Wires the form to the physics and writes the answers in words.
 import { saved } from 'source';
-import { BUILT, MARGIN } from 'data';
+import { BUILT, MARGIN, RATES } from 'data';
 import { Engine } from './engine.js';
 import { airport, airports, cityNear, find, placeWords, readyRoutes } from './places.js';
 import { $, down, mach, int, article, feet, date, pct, span, compass, sun, POINTS } from '../site/util.js';
@@ -11,7 +11,7 @@ import * as planes from './aircraft.js';
 
 const NMI = 1.852, STEP = 100;            // STEP: metres of height between samples for the slow questions
 const ALTITUDES = [60e3, 55e3, 50e3, 45e3, 40e3, 35e3];
-const s = { stops: [airport('DEN'), airport('JFK')], dep: 0, alt: 45000, wave: 300, heading: 'route', i: -1, mach: null, craft: planes.aircraft[0] };
+const s = { stops: [airport('DEN'), airport('JFK')], dep: 0, alt: 45000, wave: 300, care: 0.015, heading: 'route', i: -1, mach: null, craft: planes.aircraft[0] };
 const MOST = 4; // places to fly over
 const engine = new Engine();
 let keepCompare = false; // a choice made in the comparison should not wipe it
@@ -148,7 +148,7 @@ async function plan(mine = ++job) {
     const r = await engine.answer({ op: 'flight', hour: s.dep, alt_ft: s.alt, signal_m: metres(), allowance: allowance(), craft: planes.figures(s.craft), fields_ft: fields(s.stops) }, alive);
     if (!r || !alive()) return;
     route = r;
-    shown = { stops: s.stops, dep: s.dep, alt: s.alt, wave: s.wave, craft: s.craft };
+    shown = { stops: s.stops, dep: s.dep, alt: s.alt, wave: s.wave, care: s.care, craft: s.craft };
     settle(true);
     error(moved ? TOO_LATE : '');
     $('plan').setAttribute('aria-busy', 'false');
@@ -174,7 +174,7 @@ function startPoint() {
 function controls() {
   $('alt').max = Math.min(60e3, Math.floor(s.craft.ceiling_ft / 1e3) * 1e3);
   s.alt = Math.min(s.alt, +$('alt').max);
-  $('dep').value = s.dep; $('alt').value = s.alt; $('signal').value = s.wave;
+  $('dep').value = s.dep; $('alt').value = s.alt; $('signal').value = s.wave; $('care').value = s.care;
   const t = engine.times[s.dep];
   $('dep-out').value = utc(t);
   $('dep').setAttribute('aria-valuetext', utc(t));
@@ -219,7 +219,7 @@ function drawTrip() {
   const via = shown.stops.slice(1, -1).map(a => a.city), far = route.km / NMI, reach = shown.craft.range_nmi;
   const low = Math.min(...quick), high = Math.max(...quick);
   const range = quick.length ? ` The planned limit on those stretches ${down(low) === down(high) ? `is ${mach(low)}` : `runs from ${mach(low)} to ${down(high)}`}.` : '';
-  $('detail').textContent = `${what}${range} The route is ${int(route.km / NMI)} nautical miles${via.length ? ` over ${via.length > 1 ? `${via.slice(0, -1).join(', ')} and ${via.at(-1)}` : via[0]}` : ' on the shortest path'}. Times run from takeoff to landing, without taxi.${reach && far > reach ? ` That is farther than the ${int(reach)} nautical miles this aircraft can fly.` : ''}`;
+  $('detail').textContent = `${what}${range}${share < 0.005 ? '' : ` The chance that no boom reaches the ground anywhere on the way is about ${Math.floor(quietChance() * 100)}%.`} The route is ${int(route.km / NMI)} nautical miles${via.length ? ` over ${via.length > 1 ? `${via.slice(0, -1).join(', ')} and ${via.at(-1)}` : via[0]}` : ' on the shortest path'}. Times run from takeoff to landing, without taxi.${reach && far > reach ? ` That is farther than the ${int(reach)} nautical miles this aircraft can fly.` : ''}`;
   flightWords();
   $('abroad').hidden = !away;
   const towns = [], end = route.points.length - 1;
@@ -243,8 +243,21 @@ function flightWords() {
   chart.phases(route);
 }
 
-/** Mach taken off every limit because forecasts miss, more for later hours. */
-const allowance = () => ({ ...MARGIN, age_h: (engine.times[0] - engine.run) / 36e5 });
+/** Mach taken off every limit because forecasts miss, more for later hours and for a safer whole route. */
+const allowance = (care = s.care) => ({ base: MARGIN.base + care, per_hour: MARGIN.per_hour, age_h: (engine.times[0] - engine.run) / 36e5 });
+
+/** The chance that no boom lands anywhere on the way, from old forecasts checked against the weather that followed. */
+function quietChance() {
+  const rows = RATES[shown.care].map(r => r.row), late = allowance().age_h;
+  const at = (p, col) => { // straight lines between the hours tested, carried on past the last
+    const h = Math.max(0, late + p.hour), k = h > rows[1][0] ? rows.length - 2 : 0, [x, y] = [rows[k], rows[k + 1]];
+    return Math.max(0, x[col] + (y[col] - x[col]) * (h - x[0]) / (y[0] - x[0]));
+  };
+  const fast = route.points.findIndex(p => p.flown > 1);
+  let sum = fast < 0 ? 0 : at(route.points[fast], 1);
+  route.points.forEach((p, i) => { if (i && p.flown > 1) sum += at(p, 2) * (p.km - route.points[i - 1].km) / 1000; });
+  return Math.exp(-sum);
+}
 
 /** A Mach number to three decimals, rounded down. */
 const fine = m => `Mach ${(Math.floor(m * 1000 + 1e-6) / 1000).toFixed(3)}`;
@@ -267,7 +280,7 @@ async function newPoint() {
       : l.headwind_kt < 0 ? `${article(w)} ${int(w)} knot tailwind already carries the aircraft, which leaves less room to go faster.`
         : `${article(w)} ${int(w)} knot headwind slows it over the ground, which allows a higher Mach number.`);
     const ahead = Math.max(0, (when - engine.run) / 36e5);
-    $('point-care').textContent = `With a perfect forecast the quiet limit would be ${fine(l.buffered)}. This is ${int(ahead)} hours into the forecast, and in 95% of checks against weather balloons a limit that far ahead was at most ${miss.toFixed(3)} Mach too fast, so the plan ${hold > 1 ? 'takes that off' : 'has no room for a supersonic speed'}. With no safety margin above the ground at all, the edge is ${fine(l.offtrack)}.`;
+    $('point-care').textContent = `With a perfect forecast the quiet limit would be ${fine(l.buffered)}. This is ${int(ahead)} hours into the forecast, and in 95% of checks against weather balloons a limit that far ahead was at most ${(miss - shown.care).toFixed(3)} Mach too fast. ${hold > 1 ? 'The plan takes that off' : 'Taking that off'}${shown.care ? ` and another ${shown.care} for the whole route` : ''}${hold > 1 ? '' : ' leaves no room for a supersonic speed'}. With no safety margin above the ground at all, the edge is ${fine(l.offtrack)}.`;
   } else {
     $('point-limit').textContent = 'No supersonic speed is quiet here';
     $('point-wind').textContent = 'Sound travels too slowly in the air below for this height and direction. Another altitude, time or direction may work.';
@@ -413,7 +426,7 @@ const about = () => ({
   notice: 'For research and planning studies only. Not for operational flight planning or navigation.',
   forecast_model: engine.manifest.model, forecast_run_utc: iso(engine.run), planner_version: BUILT,
   airports: shown.stops.map(a => a.code), departure_utc: iso(engine.times[shown.dep]),
-  altitude_ft: shown.alt, pressure_wave_length_ft: shown.wave,
+  altitude_ft: shown.alt, pressure_wave_length_ft: shown.wave, mach_taken_off_at_forecast_start: +allowance(shown.care).base.toFixed(4), mach_taken_off_per_hour: MARGIN.per_hour,
   aircraft: shown.craft.name, ...Object.fromEntries(Object.entries(planes.figures(shown.craft)).map(([k, v]) => [`aircraft_${k}`, v])),
 });
 const legs = () => route.points.map(p => ({
@@ -431,7 +444,7 @@ $('csv').onclick = () => {
 };
 $('json').onclick = () => save(fileName('json'), 'application/json', JSON.stringify({
   ...about(), distance_nmi: +(route.km / NMI).toFixed(1), takeoff_to_landing_minutes: +route.minutes.toFixed(1),
-  ordinary_airliner_minutes: +route.minutes_airliner.toFixed(1), supersonic_share: +route.supersonic_share.toFixed(3),
+  ordinary_airliner_minutes: +route.minutes_airliner.toFixed(1), supersonic_share: +route.supersonic_share.toFixed(3), chance_no_boom_lands: +quietChance().toFixed(2),
   phases: route.phases.map(p => ({ phase: p.phase, minutes: +p.minutes.toFixed(1), distance_nmi: +(p.km / NMI).toFixed(1) })), points: legs(),
 }, null, 1));
 $('link').onclick = async () => {
@@ -446,7 +459,7 @@ $('print').onclick = () => print();
 // The address holds the plan, so a link brings it back.
 let planHash = '#plan';
 function remember() {
-  const q = new URLSearchParams({ route: shown.stops.map(a => a.code).join('-'), leave: iso(engine.times[shown.dep]), alt: shown.alt, wave: shown.wave, craft: planes.toLink(shown.craft) });
+  const q = new URLSearchParams({ route: shown.stops.map(a => a.code).join('-'), leave: iso(engine.times[shown.dep]), alt: shown.alt, wave: shown.wave, margin: shown.care ? 'route' : 'place', craft: planes.toLink(shown.craft) });
   planHash = `#${q}`.replaceAll('%3A', ':').replaceAll('%2C', ',');
   document.querySelectorAll('a[href^="#"]:not([href="#methods"])').forEach(a => { if (a.dataset.page || a.className === 'name') a.href = planHash; });
   if (location.hash !== '#methods') try { history.replaceState(null, '', planHash); } catch { /* not allowed in some viewers */ }
@@ -466,6 +479,8 @@ function recall() {
     showCraft(s.craft);
   }
   s.wave = within('wave', 100, 500, 10) ?? s.wave;
+  if (q.get('margin') === 'place') s.care = 0;
+  if (q.get('margin') === 'route') s.care = 0.015;
   s.dep = Math.max(0, engine.times.findIndex(t => t >= Date.now() - 18e5));
   if (saved) s.dep = Math.min(6, engine.times.length - 1);
   if (q.get('leave')) {
@@ -529,6 +544,7 @@ $('swap').onclick = () => {
 $('dep').oninput = e => { moved = false; s.dep = +e.target.value; controls(); later(() => plan()); };
 $('alt').oninput = e => { s.alt = +e.target.value; controls(); later(() => plan()); };
 $('signal').oninput = e => { s.wave = +e.target.value; controls(); later(() => plan()); };
+$('care').onchange = e => { s.care = +e.target.value; controls(); later(() => plan()); };
 $('heading').onchange = e => { s.heading = e.target.value; look(); };
 $('mach').oninput = e => { s.mach = +e.target.value; later(() => tryMach().catch(fail)); };
 $('mach-reset').onclick = () => { s.mach = null; tryMach().catch(fail); $('mach').focus(); };
@@ -542,7 +558,7 @@ addEventListener('resize', () => {
   later(redraw);
 });
 
-$('trust-say').textContent = `The physics was checked against NASA flight tests and balloon measurements. Weather forecasts miss. In 95% of checks a day ahead, the limit was at most ${(MARGIN.base + MARGIN.per_hour * 24).toFixed(3)} Mach too fast. Every planned speed has that taken off.`;
+$('trust-say').textContent = `The physics was checked against NASA flight tests and balloon measurements. Weather forecasts miss. In 95% of checks a day ahead, the limit was at most ${(MARGIN.base + MARGIN.per_hour * 24).toFixed(3)} Mach too fast. Every planned speed has at least that taken off.`;
 map.drawLegend('Planned Mach limit');
 writeStops();
 page();

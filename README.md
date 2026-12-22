@@ -21,7 +21,9 @@ Air is colder at cruise altitude than near the ground, and sound travels faster 
 | Boom pressure here against two worked examples from NASA | within 5% below an SR-71, 10% lower off to the side of a B-58 |
 | Limit from a forecast against the limit from a balloon, 32 forecasts from April to December 2026 | 95% of limits are less than 0.025 Mach too fast a day ahead, and 0.034 three days ahead |
 | Same allowance on the first hours of forecasts from 2021 to 2026 | Holds for 94.5 to 95.5% of limits in each year, and 93% in January to March |
-| How often the boom would still land at the limit shown | 5% in the first 12 hours, 14% at 60 to 72 hours. Under 1% after taking off the forecast allowance |
+| Same allowance on 861 forecast files from 2022 to 2026, out to three days ahead | Holds for 95% of limits in every season half a day or more ahead |
+| How often the boom would still land at one place | 5% at the quiet limit in the first 12 hours and 14% at 60 to 72 hours. About 1% or less after taking off the forecast allowance |
+| Chance that no boom lands anywhere on a whole route a day ahead, estimated from simulated flights | 76% with the forecast allowance and 95% with another 0.015 Mach taken off |
 
 NASA's threshold in that comparison was also calculated from weather, so it checks the formula and does not prove what people on the ground would hear.
 
@@ -47,7 +49,7 @@ Run the tests with `cargo test --release`, then `cargo build --release` and `npm
 
 ## The national planner
 
-`web` holds a second page that covers the lower 48 states. It plans flights between any two of 430 airports with up to four places to fly over on the way. Each flight is estimated from takeoff to landing for Concorde, Boom Overture, NASA's X-59, a NASA study airliner or an aircraft with your own figures. It climbs below the speed of sound, speeds up in level flight where a quiet limit exists and slows down before the descent. The page also colours the whole map by the fastest quiet speed, compares departures and altitudes, and exports the route as CSV or JSON. Its weather comes straight from NOAA's GFS model, and all the physics runs in the reader's browser, so hosting it only takes a place to put files.
+`web` holds a second page that covers the lower 48 states. It plans flights between any two of 430 airports with up to four places to fly over on the way. Each flight is estimated from takeoff to landing for Concorde, Boom Overture, NASA's X-59, a NASA study airliner or an aircraft with your own figures. It climbs below the speed of sound, speeds up in level flight where a quiet limit exists and slows down before the descent. Planned speeds have the forecast allowance taken off, plus another 0.015 Mach to protect the whole route unless the reader turns that off, and the page gives the chance that no boom lands anywhere on the way. The page also colours the whole map by the fastest planned speed, compares departures and altitudes, and exports the route as CSV or JSON. Its weather comes straight from NOAA's GFS model, and all the physics runs in the reader's browser, so hosting it only takes a place to put files.
 
 Build it, fetch a forecast (about 22 MB for 49 hours) and open it at http://localhost:8790.
 

@@ -14,8 +14,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 const DAY: i64 = 86_400;
-/// Kilometres between the places checked along a route, as in the planner.
-const SPACING: f64 = 80_000.0;
+/// Metres between the places checked along a route. A boom can land between
+/// the planner's points, 80 km apart, so the study looks closer.
+const SPACING: f64 = 20_000.0;
 const WORKERS: usize = 10;
 
 /// Real city pairs across the country, short and long, in every direction.
@@ -120,7 +121,7 @@ struct Leg {
     miss: Vec<f64>,
 }
 
-/// Points of a route, 80 km apart, with the course at each.
+/// Points of a route, 20 km apart, with the course at each.
 fn line(k: usize) -> Vec<((f64, f64), f64)> {
     let (_, a, b) = ROUTES[k];
     let n = (distance(a, b) / SPACING).ceil() as usize;
@@ -137,7 +138,7 @@ fn legs(dir: &str, files: &[String]) -> Res<Vec<Leg>> {
     let mut pairs = Vec::new();
     for f in &have {
         let lead: i64 = f[12..15].parse().map_err(|_| "bad file name")?;
-        if lead != 24 && lead != 48 { continue }
+        if ![24, 48, 72].contains(&lead) { continue }
         let n = |a: usize, b: usize| f[a..b].parse::<u32>().unwrap_or(1);
         let day = day_number(n(0, 4) as i32, n(4, 6), n(6, 8)) + lead / 24;
         let later = format!("{}00-f000.bpg", date(day).replace('-', ""));
@@ -184,7 +185,8 @@ impl Dice {
 
 /// Lower triangle that turns independent normals into ones whose correlation
 /// falls with distance as exp(-d / reach). A reach of 0 leaves them independent.
-fn mix(points: &[(f64, f64)], reach: f64) -> Vec<Vec<f64>> {
+/// Each row keeps only the entries that matter, which along a route are two.
+fn mix(points: &[(f64, f64)], reach: f64) -> Vec<Vec<(usize, f64)>> {
     let mut l: Vec<Vec<f64>> = Vec::new();
     for i in 0..points.len() {
         let mut row = Vec::new();
@@ -195,7 +197,7 @@ fn mix(points: &[(f64, f64)], reach: f64) -> Vec<Vec<f64>> {
         }
         l.push(row);
     }
-    l
+    l.into_iter().map(|r| r.into_iter().enumerate().filter(|x| x.1.abs() > 1e-6).collect()).collect()
 }
 
 /// Share of the normal curve below z (Zelen and Severo, error under 1e-5).
@@ -207,7 +209,7 @@ fn below(z: f64) -> f64 {
 
 /// Chance that every place holds. `room` is how much each place's own miss may
 /// be before it fails, `local` the sorted misses to draw from.
-fn all_hold(room: &[f64], l: &[Vec<f64>], local: &[f64], draws: usize, dice: &mut Dice) -> f64 {
+fn all_hold(room: &[f64], l: &[Vec<(usize, f64)>], local: &[f64], draws: usize, dice: &mut Dice) -> f64 {
     // As a normal deviate, each room is one number, found once.
     let n = local.len() as f64;
     let gate: Vec<f64> = room.iter().map(|&r| {
@@ -219,31 +221,37 @@ fn all_hold(room: &[f64], l: &[Vec<f64>], local: &[f64], draws: usize, dice: &mu
     let mut ok = 0;
     for _ in 0..draws {
         let z: Vec<f64> = l.iter().map(|_| dice.normal()).collect();
-        ok += l.iter().zip(&gate).all(|(row, &g)| g > 8.9 || row.iter().zip(&z).map(|(a, b)| a * b).sum::<f64>() <= g) as usize;
+        ok += l.iter().zip(&gate).all(|(row, &g)| g > 8.9 || row.iter().map(|&(j, a)| a * z[j]).sum::<f64>() <= g) as usize;
     }
     ok as f64 / draws as f64
 }
 
 const SIGNAL: f64 = 91.4;
-/// Distance over which misses stop being alike, m. Chosen from the station
-/// pairs and the stations-at-once check in the output.
-const REACH: f64 = 200e3;
+/// Distance over which misses stop being alike, m. Two balloons 193 km apart
+/// have a correlation near 0.2 in the first hours, and exp(-193 / 125) is 0.21.
+const REACH: f64 = 125e3;
 
 fn round(x: f64, digits: i32) -> f64 {
     let k = 10f64.powi(digits);
     (x * k).round() / k
 }
 
-/// The failures per 1,000 km that best turn supersonic distance into the
-/// chance that a whole flight holds, exp(-rate * km / 1000).
-fn rate(flights: &[(f64, f64)]) -> f64 {
-    let off = |r: f64| flights.iter().map(|(km, p)| (p - (-r * km / 1000.0).exp()).powi(2)).sum::<f64>();
-    let (mut a, mut b) = (0.0, 2.0);
-    for _ in 0..60 {
-        let (x, y) = (a + (b - a) / 3.0, b - (b - a) / 3.0);
-        if off(x) < off(y) { b = y } else { a = x }
-    }
-    0.5 * (a + b)
+/// The start and the rate per 1,000 km that best turn supersonic distance into
+/// the chance that a whole flight holds, exp(-start - rate * km / 1000). It is
+/// fitted to groups of flights, so short flights count as much as long ones.
+fn rule(groups: &[(f64, f64)]) -> (f64, f64) {
+    let off = |s: f64, r: f64| groups.iter().map(|(km, p)| (p - (-s - r * km / 1000.0).exp()).powi(2)).sum::<f64>();
+    let least = |f: &dyn Fn(f64) -> f64| {
+        let (mut a, mut b) = (0.0, 2.0);
+        for _ in 0..60 {
+            let (x, y) = (a + (b - a) / 3.0, b - (b - a) / 3.0);
+            if f(x) < f(y) { b = y } else { a = x }
+        }
+        0.5 * (a + b)
+    };
+    let best = |s: f64| least(&|r| off(s, r));
+    let s = least(&|s| off(s, best(s)));
+    (s, best(s))
 }
 
 /// `boom past DIR OUT.json`
@@ -315,7 +323,7 @@ pub fn past(dir: &str, out: &str) -> Res<()> {
     let first: HashMap<(Key, usize), &Case> = offered.iter().filter(|c| lead(c) == 0).map(|c| ((key(c), c.station), *c)).collect();
     let mut dice = Dice(20_261_221);
     let mut at_once = Vec::new();
-    for reach in [0.0, 100e3, REACH, 400e3] {
+    for reach in [0.0, REACH, 200e3, 400e3] {
         for l in [24, 48] {
             for (name, local, land) in [("inside the quiet limit", &quiet, false), ("no boom", &lands, true)] {
                 let (mut n, mut seen, mut said, mut size) = (0.0, 0.0, 0.0, 0.0);
@@ -336,35 +344,84 @@ pub fn past(dir: &str, out: &str) -> Res<()> {
         }
     }
 
-    // Whole flights. Hour 0 uses the same routes with only the local miss.
+    // How alike misses are at two places on a route, forecast against the
+    // later weather. This shows the short distances the stations cannot.
     let mut legs = legs(dir, &files)?;
     legs.sort_by_key(|x| (x.run, x.lead, x.route, x.alt_ft as i64));
-    let mixes: Vec<_> = (0..ROUTES.len()).map(|k| mix(&line(k).iter().map(|p| p.0).collect::<Vec<_>>(), REACH)).collect();
+    let near: Vec<Value> = [24, 48, 72].iter().map(|&l| {
+        let g: Vec<&Leg> = legs.iter().filter(|x| x.lead == l).collect();
+        let fine = |x: &Leg, i: usize| x.forecast[i] > 1.0 && x.miss[i] < 1.0;
+        let mut v: Vec<f64> = g.iter().flat_map(|x| (0..x.miss.len()).filter(|&i| fine(x, i)).map(|i| x.miss[i])).collect();
+        v.sort_by(f64::total_cmp);
+        let rank = |m: f64| v.partition_point(|&a| a <= m) as f64 / v.len() as f64 - 0.5;
+        let ranks: Vec<Vec<f64>> = g.iter().map(|x| x.miss.iter().map(|&m| rank(m)).collect()).collect();
+        let by: Vec<Value> = [1, 2, 3, 4, 5, 7, 10, 15, 20, 30, 40].iter().map(|&k| {
+            let (mut a, mut b) = (0.0, 0.0);
+            for (x, r) in g.iter().zip(&ranks) { for i in k..r.len() { if fine(x, i) && fine(x, i - k) {
+                a += r[i] * r[i - k];
+                b += 0.5 * (r[i] * r[i] + r[i - k] * r[i - k]);
+            } } }
+            json!({"km": k * 20, "correlation": round(a / b, 3)})
+        }).collect();
+        json!({"hours_ahead": l, "by_distance": by})
+    }).collect();
+
+    // Whole flights. Hour 0 uses the same routes with only the local miss.
+    let spots = |k: usize, n: usize| -> Vec<(f64, f64)> { (0..=n).map(|i| along(ROUTES[k].1, ROUTES[k].2, i as f64 / n as f64)).collect() };
+    let far: Vec<f64> = ROUTES.iter().map(|r| distance(r.1, r.2) / 1000.0).collect();
+    let mixes: Vec<_> = (0..ROUTES.len()).map(|k| mix(&spots(k, line(k).len() - 1), REACH)).collect();
+    // How much each place's own miss may be, and 9 where the flight is subsonic.
+    let rooms = |x: &Leg, l: usize, a: f64| -> Vec<f64> {
+        x.forecast.iter().zip(&x.miss).map(|(f, m)| if f - a <= 1.0 { 9.0 } else if l == 0 { a } else { a - m }).collect()
+    };
+    let seed = |x: &Leg| Dice((x.run as u64) * 31 + x.route as u64 * 7 + x.alt_ft as u64 + 1);
+
+    // The same flights checked at closer and wider points, a day ahead.
+    let day: Vec<&Leg> = legs.iter().filter(|x| x.lead == 24 && x.forecast.iter().any(|f| f - care(24) > 1.0)).collect();
+    let mut by_spacing = Vec::new();
+    for km in [80.0, 40.0, 20.0, 10.0, 5.0] {
+        for reach in [REACH, 200e3] {
+            let size = |k: usize| (far[k] / km).ceil() as usize;
+            let l: Vec<_> = (0..ROUTES.len()).map(|k| mix(&spots(k, size(k)), reach)).collect();
+            let p = spread(&day, |x| {
+                let (r, n) = (rooms(x, 24, care(24)), size(x.route));
+                let room: Vec<f64> = (0..=n).map(|i| {
+                    let at = i as f64 / n as f64 * (r.len() - 1) as f64;
+                    let (j, w) = ((at as usize).min(r.len() - 2), at - (at as usize).min(r.len() - 2) as f64);
+                    if r[j] >= 9.0 || r[j + 1] >= 9.0 { if w < 0.5 { r[j] } else { r[j + 1] } } else { r[j] + w * (r[j + 1] - r[j]) }
+                }).collect();
+                Ok(vec![all_hold(&room, &l[x.route], &lands, 100, &mut seed(x))])
+            })?;
+            by_spacing.push(json!({"km_between_points": km, "reach_km": reach / 1000.0, "no_boom": round(p.iter().sum::<f64>() / p.len() as f64, 3)}));
+        }
+    }
+
     let mut flights = Vec::new();
     for l in [0, 24, 48] {
-        for more in [0.0, 0.005, 0.01, 0.015, 0.02, 0.03] {
+        for more in [0.0, 0.005, 0.01, 0.015, 0.02] {
             let a = care(l) + more;
             let g: Vec<&Leg> = legs.iter().filter(|x| x.lead == l.max(24) && x.forecast.iter().any(|f| f - a > 1.0)).collect();
             let got = |local: &[f64]| spread(&g, |x| {
-                let room: Vec<f64> = x.forecast.iter().zip(&x.miss).map(|(f, m)| if f - a <= 1.0 { 9.0 } else if l == 0 { a } else { a - m }).collect();
-                let mut dice = Dice((x.run as u64) * 31 + x.route as u64 * 7 + x.alt_ft as u64 + 1);
-                let fast = room.iter().filter(|r| **r < 9.0).count() as f64 * SPACING / 1000.0;
-                Ok(vec![(fast, all_hold(&room, &mixes[x.route], local, 100, &mut dice))])
+                let room = rooms(x, l, a);
+                // Distance as the planner adds it up, by the end of each step.
+                let fast = room[1..].iter().filter(|r| **r < 9.0).count() as f64 * far[x.route] / (room.len() - 1) as f64;
+                Ok(vec![(fast, all_hold(&room, &mixes[x.route], local, 100, &mut seed(x)))])
             });
             let (boom, inside) = (got(&lands)?, got(&quiet)?);
             let mean = |v: &[(f64, f64)]| v.iter().map(|x| x.1).sum::<f64>() / v.len() as f64;
-            let r = rate(&boom);
-            let by_km: Vec<Value> = [0.0, 500.0, 1000.0, 2000.0, 3000.0, 5000.0].windows(2).filter_map(|w| {
+            let groups: Vec<_> = [0.0, 500.0, 1000.0, 1500.0, 2000.0, 2500.0, 3000.0, 5000.0].windows(2).filter_map(|w| {
                 let g: Vec<(f64, f64)> = boom.iter().copied().filter(|x| x.0 > w[0] && x.0 <= w[1]).collect();
-                let said = g.iter().map(|x| (-r * x.0 / 1000.0).exp()).sum::<f64>() / g.len() as f64;
-                (g.len() > 20).then(|| json!({"km_up_to": w[1], "flights": g.len(), "no_boom": round(mean(&g), 3), "rule": round(said, 3)}))
+                (g.len() > 20).then(|| (w[1], g.len(), g.iter().map(|x| x.0).sum::<f64>() / g.len() as f64, mean(&g)))
             }).collect();
+            let (s, r) = rule(&groups.iter().map(|g| (g.2, g.3)).collect::<Vec<_>>());
+            let by_km: Vec<Value> = groups.iter().map(|&(to, n, km, p)| json!({"km_up_to": to, "flights": n, "km": round(km, 0),
+                "no_boom": round(p, 3), "rule": round((-s - r * km / 1000.0).exp(), 3)})).collect();
             flights.push(json!({"hours_ahead": l, "allowance": round(a, 4), "extra": more, "flights": g.len(), "supersonic_km": round(boom.iter().map(|x| x.0).sum::<f64>() / g.len() as f64, 0),
-                "no_boom": round(mean(&boom), 3), "inside_quiet_limit": round(mean(&inside), 3), "rate_per_1000_km": round(r, 4), "by_supersonic_km": by_km}));
+                "no_boom": round(mean(&boom), 3), "inside_quiet_limit": round(mean(&inside), 3), "rule": {"start": round(s, 4), "per_1000_km": round(r, 4)}, "by_supersonic_km": by_km}));
         }
     }
     save(out, &json!({"files": files.len(), "limits": all.len(), "limits_above_mach_1": offered.len(), "allowance_used": {"base": was.0, "per_hour": was.1},
-        "seasons": seasons, "years": years, "by_hour_of_day": clock, "alike": alike, "stations_at_once": at_once, "reach_km": REACH / 1000.0,
+        "seasons": seasons, "years": years, "by_hour_of_day": clock, "alike": alike, "alike_on_routes": near, "km_between_points": SPACING / 1000.0, "by_spacing": by_spacing, "stations_at_once": at_once, "reach_km": REACH / 1000.0,
         "routes": ROUTES.iter().map(|r| r.0).collect::<Vec<_>>(), "flights": flights}))
 }
 
@@ -391,8 +448,9 @@ mod tests {
     }
 
     #[test]
-    fn the_rate_is_recovered() {
-        let f: Vec<(f64, f64)> = (1..40).map(|i| (i as f64 * 100.0, (-0.07 * i as f64 / 10.0).exp())).collect();
-        assert!((rate(&f) - 0.07).abs() < 1e-6);
+    fn the_rule_is_recovered() {
+        let f: Vec<(f64, f64)> = (1..9).map(|i| (i as f64 * 500.0, (-0.04 - 0.07 * i as f64 / 2.0).exp())).collect();
+        let (s, r) = rule(&f);
+        assert!((s - 0.04).abs() < 1e-4 && (r - 0.07).abs() < 1e-4, "{s} {r}");
     }
 }
