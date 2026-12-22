@@ -52,6 +52,7 @@
     <div class="say">
       <h2 id="headline">Working out the route</h2>
       <p id="detail"></p>
+      <p id="beyond-route"></p>
       <p id="bend-say" role="status" tabindex="-1"></p>
       <button type="button" id="bend">Find a faster path</button>
       <p id="abroad" class="quiet" hidden>Part of this route is over water or outside the United States, where other rules can apply.</p>
@@ -83,7 +84,7 @@
       <canvas id="rays" role="img" aria-label="Side view of the aircraft and the sound it sheds"></canvas>
       <div id="sky-labels" aria-hidden="true"></div>
       <figcaption>
-        <div class="says"><p id="sky-say" aria-live="polite"></p><p id="boom-say"></p></div>
+        <div class="says"><p id="sky-say" aria-live="polite"></p><p id="boom-say"></p><p id="beyond-say"></p></div>
         <div class="try"><label for="mach">Try a speed</label><input type="range" id="mach" min="1.001" max="1.5" step="0.001" value="1.1"><output id="mach-out" for="mach"></output><button type="button" id="mach-reset">Back to the limit</button></div>
       </figcaption>
     </figure>

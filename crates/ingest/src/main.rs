@@ -350,13 +350,16 @@ fn run() -> Res<()> {
                 done.lock().unwrap().push(r.map_err(|e| format!("hour {f}: {e}")));
             });
         }
-        high.join().unwrap_or_else(|_| Err("the upper air could not be read".into()))
-    }).map_err(|e| format!("upper air: {e}"))?;
+        high.join().unwrap_or_else(|_| Err("could not be read".into()))
+    });
+    // Only the secondary booms need the upper air, so the forecast is still
+    // published without it and the page says what is missing.
+    let high = high.map_err(|e| eprintln!("no upper air this time: {e}")).ok();
     // All hours or nothing: the manifest is written last, so the site keeps
     // the previous forecast if anything failed.
     let mut rows = done.into_inner().unwrap().into_iter().collect::<Res<Vec<_>>>()?;
     rows.sort_by_key(|r| r.0);
-    let total = rows.iter().map(|r| r.1["bytes"].as_u64().unwrap()).sum::<u64>() + high["bytes"].as_u64().unwrap();
+    let total = rows.iter().map(|r| r.1["bytes"].as_u64().unwrap()).sum::<u64>() + high.as_ref().map_or(0, |h| h["bytes"].as_u64().unwrap());
     let manifest = json!({
         "format": 1, "model": "NOAA GFS 0.25 degree, sampled every 0.5 degree",
         "run": stamp(run), "made": stamp(now()), "upper": high,

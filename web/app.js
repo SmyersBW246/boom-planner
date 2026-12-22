@@ -181,10 +181,12 @@ async function plan(mine = ++job) {
     usual();
     bendWords();
     if (s.i < 0 || s.i >= route.points.length) s.i = startPoint();
+    returns = null;
     drawTrip();
     await newPoint();
     remember();
     look();
+    beyondRoute();
   } catch (e) { if (alive()) fail(e); }
 }
 
@@ -315,9 +317,12 @@ function drawTrip() {
     if (c?.over && c.people > 400 && i > 1 && i < end - 1 && !towns.some(t => t.name === c.name)) towns.push({ i, name: c.name });
   });
   chart.profile(route, s.i, [{ i: 0, name: a.city }, ...towns, { i: end, name: b.city }], pick);
-  map.drawRoute(route, s.i, shown.stops, route.shortest && path?.shortest, pick);
+  drawMap();
   chart.table(route, m => utcTime(+date(route.depart) + m * 6e4));
 }
+
+let returns = null; // where secondary booms land at the speed being tried
+const drawMap = () => map.drawRoute(route, s.i, shown.stops, route.shortest && path?.shortest, returns, pick);
 
 const short = c => c.name.replace(/ \(.*|,.*/, '');
 /** The whole flight in a sentence, two charts and a table. */
@@ -423,6 +428,7 @@ async function tryMach() {
   }
   $('sky-say').textContent = words;
   $('boom-say').textContent = pressureWords(ray.boom);
+  beyond(p, l.heading, m, ray.reaches_ground);
   $('mach').setAttribute('aria-valuetext', `${$('mach-out').value}. ${words}`);
   sky.show({ ray, title: `Cruising at ${int(shown.alt)} ft`, groundM: spot.ground_m, cruiseM: spot.cruise_m, safeM: l.safe_m, city: place?.over, sunHeight: sun(+date(spot.time), p.lat, p.lon) });
   chart.column(spot, ray.ground_speed_kt);
@@ -434,6 +440,63 @@ function pressureWords(boom) {
   const miles = Math.round((boom.right_km - boom.left_km) / 1.609344);
   if (boom.psf == null || miles < 1) return 'It only grazes the ground, too close to the edge to work out how strong it is.';
   return `From an airliner like Concorde that is about ${boom.psf.toFixed(1)} lb/ft² of pressure at its strongest, along a strip ${miles} miles wide. The FAA proposes to allow 0.11.`;
+}
+
+const beyondAsk = (i, hour, heading, m) => ({ op: 'beyond', i, hour, heading, mach: m, alt_ft: shown.alt, signal_m: metres() });
+const psf = x => x < 0.01 ? 'under 0.01' : `about ${x.toFixed(2)}`;
+let beyondJob = 0;
+/** The rumble and the secondary booms at the speed being tried, worked out in the background. */
+async function beyond(p, heading, m, lands) {
+  const mine = ++beyondJob, alive = () => mine === beyondJob && fresh;
+  if (returns) { returns = null; drawMap(); }
+  $('beyond-say').textContent = 'Working out the rumble and any secondary boom.';
+  await new Promise(ok => setTimeout(ok, 300)); // a moving slider asks once
+  if (!alive()) return;
+  try {
+    const b = await engine.slow(beyondAsk(s.i, p.hour, heading, m), alive);
+    if (!b || !alive()) return;
+    $('beyond-say').textContent = `${lands ? '' : rumbleWords(b.rumble)}${returnWords(b.secondary)}`;
+    returns = b.secondary.flatMap(x => x.points);
+    if (returns.length) drawMap(); else returns = null;
+  } catch (e) {
+    if (alive()) $('beyond-say').textContent = `The rumble and secondary booms could not be worked out. ${e.message}.`;
+  }
+}
+/** Theory beside what flight tests measured at the same distance from the edge. */
+function rumbleWords(r) {
+  if (!r) return '';
+  const seen = r.buffers == null ? '' : r.buffers >= 1 ? ' Fighters with this much room or more measured up to 0.10 in flight tests.' : ' Fighters this close measured 0.03 to 0.21 in flight tests.';
+  return `The rumble left on the ground is ${psf(r.psf)} lb/ft² by theory.${seen} The FAA proposes to allow 0.11. `;
+}
+function returnWords(list) {
+  if (!list.length) return 'No secondary boom comes back down from the upper air within about 500 miles.';
+  const top = list.reduce((a, b) => b.psf > a.psf ? b : a), first = Math.min(...list.map(x => x.near_km));
+  return `Secondary booms also come back down, the nearest ${int(Math.round(first / 16.09344) * 10)} miles away. The strongest lands about ${Math.round(top.minutes)} minutes later at roughly ${top.psf.toFixed(1)} lb/ft², after turning back at ${int(Math.round(top.peak_m * 3.28084 / 5000) * 5000)} ft. The orange dots on the map show where they land. This is a rough estimate.`;
+}
+
+let routeJob = 0;
+const PLACES = 12;
+/** The same two checks at places along the supersonic part of the flight. */
+async function beyondRoute() {
+  const mine = ++routeJob, alive = () => mine === routeJob && fresh, out = $('beyond-route');
+  const fast = route.points.map((p, i) => ({ ...p, i })).filter(p => p.flown > 1.001);
+  out.textContent = '';
+  if (!fast.length) return;
+  const n = Math.min(PLACES, fast.length), places = Array.from({ length: n }, (_, k) => fast[Math.floor((k + 0.5) * fast.length / n)]);
+  out.textContent = 'Checking the flight for rumble and secondary booms.';
+  let loud = 0, back = 0, over = 0;
+  try {
+    for (const p of places) {
+      const b = await engine.slow(beyondAsk(p.i, p.hour, p.track, p.flown), alive);
+      if (!b || !alive()) return;
+      loud = Math.max(loud, b.rumble?.psf ?? 0);
+      const most = Math.max(0, ...b.secondary.map(x => x.psf));
+      if (most) back++;
+      if (most > 0.11 || b.rumble?.psf > 0.11) over++;
+    }
+    const where = n > 1 ? `the ${n} places checked along the supersonic part` : 'the one place checked on the supersonic part';
+    out.textContent = `At ${where}, the rumble left on the ground is ${loud < 0.01 ? 'under 0.01' : `at most ${loud.toFixed(2)}`} lb/ft² by theory, and ${back ? `a secondary boom comes back down from ${back} of them` : 'no secondary boom comes back down'}. The FAA proposes to allow 0.11.${over ? ` The estimate is above that at ${over}.` : ''}`;
+  } catch (e) { if (alive()) out.textContent = `Rumble and secondary booms could not be checked. ${e.message}.`; }
 }
 
 function drawWhy() {
@@ -456,6 +519,7 @@ function drawWhy() {
 function pick(i) {
   if (i === s.i || !fresh) return;
   s.i = i;
+  returns = null;
   drawTrip();
   newPoint().catch(fail);
 }

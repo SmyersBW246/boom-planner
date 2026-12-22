@@ -36,7 +36,7 @@ const worker = await bundle('web/worker.js');
 
 if (folder) {
   const manifest = json(path.join(folder, 'manifest.json')), b64 = b => b.toString('base64');
-  const HOURS = Object.fromEntries(manifest.hours.map(h => [h.file, b64(fs.readFileSync(path.join(folder, h.file)))]));
+  const HOURS = Object.fromEntries([...manifest.hours, ...(manifest.upper ? [manifest.upper] : [])].map(h => [h.file, b64(fs.readFileSync(path.join(folder, h.file)))]));
   const app = await bundle('web/app.js', { data, saved: { WASM: b64(gzipSync(wasm, { level: 9 })), TERRAIN: b64(gzipSync(terrain, { level: 9 })), WORKER: worker, MANIFEST: manifest, HOURS } });
   const css = [400, 700].map(w => face(w, `data:font/woff2;base64,${b64(fontFile(w))}`)).join('') + style;
   const html = page(`<style>${css}</style>`, `<script type="module">${app.replaceAll('</script', '<\\/script')}</script>`);
