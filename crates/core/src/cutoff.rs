@@ -38,8 +38,9 @@ pub struct Limit {
     /// Theoretical cutoff Mach: the ray straight ahead just grazes the ground
     /// or the fastest layer above it.
     pub mach_cutoff: f64,
-    /// Limit with the safety buffer, and never above `mach_offtrack`. None when no height below the aircraft
-    /// gives enough room.
+    /// Limit with the safety buffer kept in every direction the shock spreads.
+    /// Never above `mach_offtrack`. None when no height below the aircraft
+    /// gives enough room straight ahead.
     pub mach_buffered: Option<f64>,
     /// Lowest cutoff over every off-track direction. Never above `mach_cutoff`.
     pub mach_offtrack: f64,
@@ -126,18 +127,26 @@ impl Column {
         let headwind0 = -(self.east[top] * h.0 + self.north[top] * h.1);
         let vp_peak = self.vp_dir(peak, h);
         let mut mach_offtrack = mach_cutoff;
+        let safe = self.safe_speed(h, peak, buffer);
+        let mut mach_safe = safe.map(|(v, _)| (v + headwind0) / a0);
         for k in 1..=60 {
             let off = k as f64 * 0.5;
             for s in [off, -off] {
-                mach_offtrack = mach_offtrack.min(self.cutoff_toward(heading, s).0);
+                let (edge, peak) = self.cutoff_toward(heading, s);
+                mach_offtrack = mach_offtrack.min(edge);
+                let Some(m) = mach_safe.as_mut() else { continue };
+                // Buffered cutoff for this part of the shock. It only exists
+                // above M = 1 / cos(off), so that speed is always allowed.
+                let n = unit(heading + s);
+                let wind0 = self.east[top] * n.0 + self.north[top] * n.1;
+                let part = self.safe_speed(n, peak, buffer).map_or(a0, |(v, _)| (v - wind0).max(a0));
+                *m = m.min(part / (a0 * s.to_radians().cos()));
             }
         }
-        let safe = self.safe_speed(h, peak, buffer);
         Limit {
             heading,
             mach_cutoff,
-            // Never above the off-track edge, so no part of the shock lands to the side.
-            mach_buffered: safe.map(|(v, _)| ((v + headwind0) / a0).min(mach_offtrack)),
+            mach_buffered: mach_safe.map(|m| m.min(mach_offtrack)),
             mach_offtrack,
             z_peak: self.z[peak],
             z_safe: safe.map(|(_, z)| z),

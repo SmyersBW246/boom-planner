@@ -13,9 +13,9 @@ Air is colder at cruise altitude than near the ground, and sound travels faster 
 | Question | Answer |
 |---|---|
 | Denver to New York on December 21, cruise only | 123 min at the quiet limit, 149 min at Mach 0.85 |
-| New York to Denver, same evening | 133 min against 210 min |
-| How often Mach 1.10 or faster works at all five balloon stations between Denver and New York at once, 2016 to 2026, eastbound | 12.5% of the time, with a 95% range of 9.9 to 15.2% |
-| Same, westbound | 98.1%, with a range of 97.5 to 98.8% |
+| New York to Denver, same evening | 134 min against 210 min |
+| How often Mach 1.10 or faster works at all five balloon stations between Denver and New York at once, 2016 to 2026, eastbound | 11.8% of the time, with a 95% range of 9.2 to 14.4% |
+| Same, westbound | 97.9%, with a range of 97.3 to 98.5% |
 | Difference from the threshold NASA worked out for 31 test passes in 2012 | 0.006 Mach typical, 0.015 at worst |
 | Boom from a jet like Concorde at Mach 1.25, 45,000 ft over New York in the saved forecast | 2.1 lb/ft² along a strip 48 miles wide |
 | Boom pressure here against two worked examples from NASA | within 5% below an SR-71, 10% lower off to the side of a B-58 |
