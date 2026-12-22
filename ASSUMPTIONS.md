@@ -19,3 +19,8 @@ Things the results depend on that are not measured here.
 15. **Old forecasts are kept with 13 of the 21 height levels.** Dropping the same levels from full forecasts moves the limit by 0.004 Mach rms at 35,000 and 45,000 ft and 0.005 at 55,000 ft.
 16. **National planner weather** is read between points 0.5 degrees apart, which smooths narrow jet stream edges. The colours on the map are for one heading at a time.
 17. **National planner terrain** is the highest ground in each 0.1 degree square.
+18. **Climb, speeding up and descent are estimates.** One climb rate near the ground shrinks in a straight line to 500 ft/min at the highest altitude. That spare power lifts the aircraft or speeds it up. Weight, engine settings and the extra drag near Mach 1 are left out.
+19. **Airspeeds** are 250 knots below 10,000 ft and 300 knots above it, until the subsonic cruise Mach number is reached.
+20. **Descent** drops 1,000 ft for every 3 nautical miles, and slowing down takes about one second per knot.
+21. **The ordinary airliner** cruises at Mach 0.85 and 37,000 ft, takes off at 155 knots, lands at 140 and climbs at 3,000 ft/min near the ground. These are round numbers.
+22. **Aircraft figures** marked as assumed in `web/data/aircraft.json` are my estimates. That is every takeoff, landing and climb figure except Concorde's.

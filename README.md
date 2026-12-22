@@ -45,7 +45,7 @@ Run the tests with `cargo test --release`, then `cargo build --release` and `npm
 
 ## The national planner
 
-`web` holds a second page that covers the lower 48 states. It plans flights between any two of 430 airports with an optional stop to fly over, colours the whole map by the fastest quiet speed, compares departures and altitudes, and exports the route as CSV or JSON. Its weather comes straight from NOAA's GFS model, and all the physics runs in the reader's browser, so hosting it only takes a place to put files.
+`web` holds a second page that covers the lower 48 states. It plans flights between any two of 430 airports with up to four places to fly over on the way. Each flight is estimated from takeoff to landing for Concorde, Boom Overture, NASA's X-59, a NASA study airliner or an aircraft with your own figures. It climbs below the speed of sound, speeds up in level flight where a quiet limit exists and slows down before the descent. The page also colours the whole map by the fastest quiet speed, compares departures and altitudes, and exports the route as CSV or JSON. Its weather comes straight from NOAA's GFS model, and all the physics runs in the reader's browser, so hosting it only takes a place to put files.
 
 Build it, fetch a forecast (about 22 MB for 49 hours) and open it at http://localhost:8790.
 
