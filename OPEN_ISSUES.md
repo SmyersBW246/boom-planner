@@ -5,9 +5,10 @@ Things not settled, most important first.
 1. **No comparison with booms people heard or did not hear.** The NASA check compares against thresholds NASA calculated from weather. The microphone data has not been used.
 2. **The signal length (91.4 m) is not measured for an airliner.** It sets the safety buffer.
 3. **The off-track limit is my own derivation.** It is tested against ray tracing in this repository, but no published version was found. It can only lower the quiet limit, never raise it.
-4. **Loudness of the faint rumble below the turning height is not predicted**, so nothing here can be compared with the FAA's proposed 0.11 psf.
-5. **No comparison with PCBoom**, which the FAA proposal names.
+4. **Loudness of the faint rumble below the turning height is not predicted**, so a quiet flight cannot be shown to meet the FAA's proposed 0.11 psf. Pressure is only worked out for booms that land.
+5. **PCBoom has not been run.** The FAA proposal says an operator's tool would have to be checked against a validated one such as PCBoom, or by flight tests, and this has had neither. One published PCBoom result agrees (F-18, Mach 1.255, 36,750 ft, shape across the track only). NASA has the request for the program and expects to decide around January 4, 2027.
 6. **Forecast error was measured at short lead times only.** Later hours in the page may be worse.
-7. **The year study covers 2026 only**, and balloons go up twice a day, so afternoons are thin.
+7. **Balloons go up twice a day**, so afternoons are thin in the 2016 to 2026 study. The corridor figure also needs all five stations at once, and 2022, 2025 and 2026 are incomplete. For much of 2025 and 2026 the western stations launched at 18 UTC, which the study does not use.
 8. **Climb, descent and acceleration are not planned.** Focused booms during acceleration are the largest gap for a real flight.
-9. **Not read:** the IGRA product page and the Plotkin paper.
+9. **Pressure reads high for Concorde.** At Mach 1.97 and an assumed 130 t it gives 103 Pa, against 92 Pa from NASA's simplified method and about 78 Pa measured. Off to the side it is 10% below NASA's B-58 example, where the example's distances come from hand-drawn charts.
+10. **Not read:** the IGRA product page and the Plotkin paper.

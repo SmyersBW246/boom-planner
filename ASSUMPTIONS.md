@@ -11,3 +11,9 @@ Things the results depend on that are not measured here.
 7. **Ground is the highest of nine terrain samples** within half a route leg. A sharper peak between samples could be missed. The buffer is hundreds of metres deep.
 8. **Route flights are cruise only.** The clock starts and stops at cruise speed. Aircraft drag, fuel and engine limits are ignored, and drag is worst just above Mach 1.
 9. **Forecast hour is the nearest whole hour** to the time of passage.
+10. **The aircraft behind every pressure is Concorde**, 61.7 m long at a weight of 1.4 MN (143 t). Its shape comes from a chart in NASA TP-1122. A jet shaped for a quiet boom would press less. The quiet limit does not depend on this.
+11. **The ground doubles the pressure.** Flight tests measured 1.8 to 2.0 times, so this errs high.
+12. **No pressure is given for a boom that meets the ground at less than 2 degrees.** The theory runs off to infinity there, and NASA TP-1122 stops at the same angle.
+13. **Turbulence is left out of the pressure too.** On a real day it makes some booms sharper and louder than the figure shown and others softer.
+14. **Balloon station heights** missing from some older files are filled in from the station's other flights.
+15. **Old forecasts are kept with 13 of the 21 height levels.** Dropping the same levels from full forecasts moves the limit by 0.004 Mach rms at 35,000 and 45,000 ft and 0.005 at 55,000 ft.

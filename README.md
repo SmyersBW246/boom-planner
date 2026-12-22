@@ -14,12 +14,16 @@ Air is colder at cruise altitude than near the ground, and sound travels faster 
 |---|---|
 | Denver to New York on December 21, cruise only | 123 min at the quiet limit, 149 min at Mach 0.85 |
 | New York to Denver, same evening | 133 min against 210 min |
-| How often Mach 1.10 or faster works in 2026, eastbound, worst of five stations along the corridor | 11% of 333 balloon launch times |
-| Same, westbound | 99.4% |
+| How often Mach 1.10 or faster works at all five balloon stations between Denver and New York at once, 2016 to 2026, eastbound | 12.5% of the time, with a 95% range of 9.9 to 15.2% |
+| Same, westbound | 98.1%, with a range of 97.5 to 98.8% |
 | Difference from the threshold NASA worked out for 31 test passes in 2012 | 0.006 Mach typical, 0.015 at worst |
+| Boom from a jet like Concorde at Mach 1.25, 45,000 ft over New York in the saved forecast | 2.1 lb/ft² along a strip 48 miles wide |
+| Boom pressure here against two worked examples from NASA | within 5% below an SR-71, 10% lower off to the side of a B-58 |
 | Limit from a forecast against the limit from a balloon | within 0.03 Mach 95% of the time |
 
 NASA's threshold in that comparison was also calculated from weather, so it checks the formula and does not prove what people on the ground would hear.
+
+The way the boom fades to either side of the flight path matches a published result from PCBoom, NASA's own boom program, within 2% of the peak pressure. That result is for one F-18 case in a standard atmosphere, read off a graph. I have asked NASA for PCBoom but have not run it.
 
 ## Run it
 
@@ -41,7 +45,7 @@ Run the tests with `cargo test --release`, then `cargo build --release` and `npm
 
 ## What it leaves out
 
-The jet flies straight and level, and climbing, turning or speeding up can focus a boom onto the ground. Turbulence is ignored. Below the turning height a faint rumble can still arrive, and the page does not predict how loud it is, so "quiet" here does not show that a flight meets the FAA's proposed limit. The full list is in [ASSUMPTIONS.md](ASSUMPTIONS.md) and [OPEN_ISSUES.md](OPEN_ISSUES.md). This is a student project and is not for flight planning.
+The jet flies straight and level, and climbing, turning or speeding up can focus a boom onto the ground. Turbulence is ignored. Below the turning height a faint rumble can still arrive, and the page does not predict how loud it is, so "quiet" here does not show that a flight meets the FAA's proposed limit. The pressures are for a jet shaped like Concorde, and a jet built to be quiet would do better. The full list is in [ASSUMPTIONS.md](ASSUMPTIONS.md) and [OPEN_ISSUES.md](OPEN_ISSUES.md). This is a student project and is not for flight planning.
 
 ## Layout
 

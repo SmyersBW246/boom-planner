@@ -5,6 +5,9 @@
 | Cutoff and buffer formulas, signal lengths | Haglund and Kane, NASA CR-2417 (1974), https://ntrs.nasa.gov/citations/19740023383 | Opened, text read |
 | Worked buffer example used as a test | Haglund and Kane, NASA CR-2167 (1973), https://ntrs.nasa.gov/citations/19730009295 | Opened, text read |
 | Flight-test comparison, 31 passes | FaINT flight tests, NASA, 2012 flights (Tables 1 to 3; Cliatt, Hill and Haering, https://ntrs.nasa.gov/citations/20160007348) | Opened, tables read from page images |
+| Boom pressure method, Concorde shape factor, worked examples used as tests, Concorde measurement | Carlson, NASA TP-1122 (1978), https://ntrs.nasa.gov/citations/19780012135 | Opened, pages read as images |
+| Published PCBoom result across the track, F-18 at Mach 1.255 | Cliatt and others (2015), figure 2, https://ntrs.nasa.gov/citations/20150018877 | Opened, curve read off the figure |
+| FAA proposal: 0.11 psf limit and how an operator's tool must be checked | Notice 26-07, July 2026, https://public-inspection.federalregister.gov/2026-13440.pdf | Opened, pages 4, 15 and 23 read. Still a proposal in a search on December 21, 2026 |
 | Earlier year-long study: mean cutoff Mach 1.111 and 1.115, mean saving 38 min | Liebhardt, Linke and Knaack, DLR, https://elib.dlr.de/143260/ | Opened |
 | Balloon soundings and file format | NOAA IGRA v2.2, https://www.ncei.noaa.gov/products/weather-balloon/integrated-global-radiosonde-archive | Data and format file opened; product page not read |
 | Forecasts and terrain | Open-Meteo, https://open-meteo.com (CC BY 4.0) | API used and replies checked |
