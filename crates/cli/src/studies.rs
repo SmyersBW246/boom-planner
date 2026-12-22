@@ -10,7 +10,7 @@ const CRUISE: f64 = 45_000.0 * FT;
 const LEVELS: [f64; 3] = [1.05, 1.10, 1.15];
 
 /// Station, place, latitude, longitude, on the Denver to New York corridor.
-const STATIONS: [(&str, &str, f64, f64, bool); 12] = [
+pub(crate) const STATIONS: [(&str, &str, f64, f64, bool); 12] = [
     ("72562", "North Platte, NE", 41.13, -100.70, true),
     ("74560", "Lincoln, IL", 40.15, -89.34, false),
     ("74455", "Davenport, IA", 41.61, -90.58, true),
@@ -25,20 +25,20 @@ const STATIONS: [(&str, &str, f64, f64, bool); 12] = [
     ("72293", "San Diego, CA", 32.83, -117.12, false),
 ];
 
-fn save(path: &str, v: &Value) -> Res<()> {
+pub(crate) fn save(path: &str, v: &Value) -> Res<()> {
     std::fs::write(path, format!("{v}\n")).map_err(|e| format!("{path}: {e}"))?;
     println!("wrote {path}");
     Ok(())
 }
 
-fn quantile(s: &[f64], q: f64) -> f64 {
+pub(crate) fn quantile(s: &[f64], q: f64) -> f64 {
     let x = q * (s.len() - 1) as f64;
     let i = (x as usize).min(s.len().saturating_sub(2));
     s[i] + (s[(i + 1).min(s.len() - 1)] - s[i]) * (x - i as f64)
 }
 
 /// Days since 1 January 1970 (proleptic Gregorian).
-fn day_number(y: i32, m: u32, d: u32) -> i64 {
+pub(crate) fn day_number(y: i32, m: u32, d: u32) -> i64 {
     let (y, m, d) = (y as i64 - (m <= 2) as i64, m as i64, d as i64);
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
@@ -49,7 +49,7 @@ fn day_number(y: i32, m: u32, d: u32) -> i64 {
 /// One balloon time: year, month, day, hour (0 or 12 UTC).
 type When = (i32, u32, u32, u32);
 
-fn limit(p: &Profile, ground: f64, altitude: f64, heading: f64) -> Option<boom_core::Limit> {
+pub(crate) fn limit(p: &Profile, ground: f64, altitude: f64, heading: f64) -> Option<boom_core::Limit> {
     let z = p.cruise_height(altitude).ok()?;
     Some(Column::new(p, ground, z).ok()?.limit(heading, Buffer::Signal(SIGNAL)))
 }
@@ -229,7 +229,7 @@ pub fn faint(file: &str, out: &str) -> Res<()> {
 }
 
 /// Latitude and longitude from a station's newest sounding.
-fn coords(text: &str) -> Res<(f64, f64)> {
+pub(crate) fn coords(text: &str) -> Res<(f64, f64)> {
     let head = &text[text.rfind("\n#").ok_or("no soundings")? + 1..];
     let get = |a: usize| head.get(a..).and_then(|s| s.split_whitespace().next()).and_then(|s| s.parse::<f64>().ok());
     Ok((get(55).ok_or("no latitude")? / 1e4, get(63).ok_or("no longitude")? / 1e4))
@@ -242,7 +242,7 @@ fn runs() -> Vec<String> {
     (0..32).map(|k| date(first + 8 * k)).collect()
 }
 
-fn date(day: i64) -> String {
+pub(crate) fn date(day: i64) -> String {
     // Civil date from day number (inverse of `day_number`).
     let z = day + 719_468;
     let era = z.div_euclid(146_097);
@@ -324,21 +324,22 @@ pub fn thin(files: &[String]) -> Res<()> {
 }
 
 /// One forecast limit and what a balloon then found. 0 means no quiet speed.
-struct Case {
+pub(crate) struct Case {
     /// Hours from the start of the forecast run; `None` for the archive that
     /// joins the first hours of each run.
-    lead: Option<usize>,
-    station: usize,
-    day: i64,
-    hour: u32,
-    alt_ft: f64,
-    forecast: f64,
-    balloon: f64,
+    pub(crate) lead: Option<usize>,
+    pub(crate) station: usize,
+    pub(crate) heading: f64,
+    pub(crate) day: i64,
+    pub(crate) hour: u32,
+    pub(crate) alt_ft: f64,
+    pub(crate) forecast: f64,
+    pub(crate) balloon: f64,
     /// The balloon's edge with no margin: above it the boom lands.
-    edge: f64,
+    pub(crate) edge: f64,
 }
 
-const ALTS: [f64; 3] = [35_000.0, 45_000.0, 55_000.0];
+pub(crate) const ALTS: [f64; 3] = [35_000.0, 45_000.0, 55_000.0];
 
 /// Every balloon that matches a downloaded forecast hour.
 fn cases(dir: &str) -> Res<Vec<Case>> {
@@ -367,7 +368,7 @@ fn cases(dir: &str) -> Res<Vec<Case>> {
                         for heading in [0.0, 90.0, 180.0, 270.0] {
                             let (Some(x), Some(y)) = (limit(f, ground, alt_ft * FT, heading), limit(b, ground, alt_ft * FT, heading)) else { continue };
                             out.push(Case {
-                                lead: run.then_some(k), station, day: day_number(s.year, s.month, s.day), hour: s.hour, alt_ft,
+                                lead: run.then_some(k), station, heading, day: day_number(s.year, s.month, s.day), hour: s.hour, alt_ft,
                                 forecast: x.mach_buffered.unwrap_or(0.0), balloon: y.mach_buffered.unwrap_or(0.0), edge: y.mach_offtrack,
                             });
                         }
@@ -385,13 +386,13 @@ fn cases(dir: &str) -> Res<Vec<Case>> {
 
 /// How far the forecast was too fast. A balloon with no quiet speed at all
 /// counts as a miss of a full Mach number, so it always exceeds the margin.
-fn miss(c: &Case) -> f64 {
+pub(crate) fn miss(c: &Case) -> f64 {
     if c.balloon > 0.0 { c.forecast - c.balloon } else { 1.0 }
 }
 
 /// Margin `base + per_hour * lead` that 95% of misses stay under, by the
 /// usual quantile-regression loss.
-fn margin(rows: &[(f64, f64)]) -> (f64, f64) {
+pub(crate) fn margin(rows: &[(f64, f64)]) -> (f64, f64) {
     let loss = |a: f64, b: f64| rows.iter().map(|&(l, m)| { let r = m - a - b * l; if r > 0.0 { 0.95 * r } else { -0.05 * r } }).sum::<f64>();
     (0..=60).map(|k| {
         let b = k as f64 * 1e-5;
@@ -499,7 +500,7 @@ mod tests {
 
     #[test]
     fn a_balloon_with_no_quiet_speed_is_always_a_miss() {
-        let c = Case { lead: Some(0), station: 0, day: 0, hour: 0, alt_ft: 45_000.0, forecast: 1.1, balloon: 0.0, edge: 1.05 };
+        let c = Case { lead: Some(0), station: 0, heading: 0.0, day: 0, hour: 0, alt_ft: 45_000.0, forecast: 1.1, balloon: 0.0, edge: 1.05 };
         assert_eq!(miss(&c), 1.0);
         assert!((miss(&Case { balloon: 1.08, ..c }) - 0.02).abs() < 1e-12);
     }

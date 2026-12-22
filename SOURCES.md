@@ -20,6 +20,11 @@
 | Concorde figures | Heritage Concorde, https://www.heritageconcorde.com/airframe-performance | Read. An enthusiasts' site, not the maker |
 | Boom Overture figures | Boom Supersonic, https://boomsupersonic.com/overture | Read. The maker's targets for an aircraft that has not flown |
 | X-59 figures | NASA, https://www.nasa.gov/blogs/quesst/2026/06/12/x-59-blog-061226/ | Read |
+| Concorde drag, fuel use and the 39,000 ft dry thrust statement | Starr, The Supersonic Conundrum, https://fredstarr.com/wp-content/uploads/The-Supersonic-Conundrum-pdf.pdf | Read |
+| Concorde cruise, idle and taxi fuel | Crew posts quoting the Cruise Control Manual, archived at https://paulross.github.io/pprune-threads/gh-pages/Concorde/Fuel_Burn2.html | Read. A forum archive, not the manual itself |
+| Olympus 593 thrust | JSBSim engine file, https://unpkg.com/jsbsim.js@0.0.4/JSBSim/engine/Olympus593Mrk610.xml | Read |
+| NASA study business jet | Berton and others 2020, https://ntrs.nasa.gov/citations/20200000513 | Read |
+| Fuel reserve rule | 14 CFR 121.639, https://www.law.cornell.edu/cfr/text/14/121.639 | Read. It gives no distance to the alternate airport |
 | City names and populations | Natural Earth populated places, https://www.naturalearthdata.com | Data used |
 | Airport positions and heights | OurAirports, https://ourairports.com/data/ | Data used |
 | Typeface | B612, https://github.com/polarsys/b612 | Used through Fontsource |

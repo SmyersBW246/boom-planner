@@ -25,6 +25,24 @@
 <li>Taxi, the runway, holding and routes around the airports are left out of both times.</li>
 </ul>
 
+<h2 id="fuel">Fuel and engines</h2>
+<p>For three of the aircraft the site estimates the fuel a flight uses and checks that the engines can hold its speeds. The other two do not have enough published figures.</p>
+<ul>
+<li>Drag comes from the aircraft's weight and its lift-to-drag ratio, which drops sharply between Mach 0.95 and 1.05. Flying above or below the best height for its weight adds more drag.</li>
+<li>Engine thrust falls with height. Where the drag is more than Concorde's engines give on their own, the site adds reheat, which burns about three times as much fuel for each extra pound of thrust. When that is still not enough, it says the speed cannot be held.</li>
+<li>The fuel used includes 20 minutes of taxiing. The reserve is enough for 200 nautical miles to another airport and then 45 minutes. <a href="https://www.law.cornell.edu/cfr/text/14/121.639">The US rule for airlines</a> asks for the alternate airport and the 45 minutes. The 200 miles is assumed here.</li>
+<li>Air temperature is the standard one for each height, so a warm day's loss of thrust is not counted.</li>
+</ul>
+<div class="scroll"><table>
+<thead><tr><th scope="col">Check</th><th scope="col">Published</th><th scope="col">This site</th></tr></thead>
+<tbody>
+<tr><td>Concorde fuel each hour at Mach 2, 60,000 ft and 110 tonnes</td><td><a href="https://paulross.github.io/pprune-threads/gh-pages/Concorde/Fuel_Burn2.html">17,232 kg</a></td><td>5% more</td></tr>
+<tr><td>Concorde range</td><td>3,550 nautical miles</td><td>5% more</td></tr>
+<tr><td>Fuel used by the NASA study jet on its design flight</td><td><a href="https://ntrs.nasa.gov/citations/20200000513">61,000 lb</a></td><td>4% more</td></tr>
+<tr><td>Range of the NASA study jet</td><td>4,243 nautical miles</td><td>2% more</td></tr>
+</tbody></table></div>
+<p>These checks are at each aircraft's own cruise speed. No published fuel figure was found for a long flight between Mach 1.05 and 1.3, where most quiet limits fall, so expect larger errors there. Overture's missing figures were chosen to reach its target range, which means its range is not a check.</p>
+
 <h2>Aircraft figures</h2>
 <!--AIRCRAFT-->
 <p>Figures marked with an asterisk are assumed by this site because this site has no public source for them. You can change any of them on the planner.</p>
@@ -58,8 +76,8 @@
 <li>The quiet limit is for steady, level flight. Climbing raises it a little and descending lowers it, as <a href="https://ntrs.nasa.gov/citations/19860065695">NASA TN D-235</a> shows. Planned flights stay below the speed of sound while they climb and descend.</li>
 <li>Speeding up or turning above the limit can focus the boom and make it louder. The site does not work that out.</li>
 <li>Turbulence, and small weather features the forecast cannot see, can move the turning height.</li>
-<li>It does not know about airspace, traffic, storms, weight or fuel. It warns when a route is longer than an aircraft's published range, where there is one.</li>
-<li>It does not check that an aircraft has the power to hold a speed. Drag is high just above Mach 1, where many quiet limits fall.</li>
+<li>It does not know about airspace, traffic or storms. It warns when a route is longer than an aircraft's published range, where there is one.</li>
+<li>Fuel and engine checks only cover the aircraft with enough published figures, and they do not change the flight. The climb stays the same even when the engines would need longer.</li>
 <li>Ground height comes from the highest point in cells a tenth of a degree across. Buildings are not included.</li>
 <li>The map is approximate between grid points. The route itself is worked out at every point shown.</li>
 </ul>

@@ -15,4 +15,4 @@ Things not settled, most important first.
 11. **The national planner has never run on a real host.** The hosting files are written and only tested on this computer. The free plan's limits should be checked again before launch.
 12. **The national planner covers the lower 48 states only.** Routes near the edge can leave the forecast grid, and the page says so.
 13. **The climb has not been compared with a real flight.** A hand sum with the same method gives Concorde about 18 minutes from Mach 0.95 to 1.7 at 45,000 ft. NASA's paper says its afterburners ran until Mach 1.7 or 15 minutes, while it was also climbing. That is the only check so far.
-14. **The planner does not check drag or fuel.** Many quiet limits fall just above Mach 1, where drag is high, so an aircraft may burn more than its published range allows.
+14. **Fuel is unchecked at quiet speeds.** The estimate is within 5% of published figures at Mach 1.4 and 2.0, but I found no published fuel figure for a long cruise between Mach 1.05 and 1.3, where most quiet limits fall. The climb also keeps its shape when the engines would need longer.

@@ -1,4 +1,4 @@
-// The aircraft a flight can use: four with published figures, and one with your own.
+// The aircraft a flight can use: five with published figures, and one with your own.
 import { AIRCRAFT } from 'data';
 import { $, int } from './util.js';
 
@@ -10,8 +10,10 @@ export const FIGURES = [
 ];
 export const aircraft = AIRCRAFT;
 export const standard = id => AIRCRAFT.find(a => a.id === id);
-export const custom = from => ({ ...from, id: 'custom', name: 'Your aircraft', note: '', assumed: [], source: null, range_nmi: null });
+export const custom = from => ({ ...from, id: 'custom', name: 'Your aircraft', note: '', assumed: [], source: null, range_nmi: null, fuel: null, fuel_note: undefined, fuel_source: undefined });
 export const figures = c => Object.fromEntries(FIGURES.map(([k]) => [k, c[k]]));
+/** The same with the weights, drag and engines the fuel estimate needs, where they are known. */
+export const whole = c => ({ ...figures(c), fuel: c.fuel ?? null });
 
 /** A short code for links, and back. Returns null when it cannot be read. */
 export const toLink = c => c.id === 'custom' ? 'custom,' + FIGURES.map(([k]) => c[k]).join(',') : c.id;

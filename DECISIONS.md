@@ -28,3 +28,6 @@
 | 2026-12-21 | Aircraft with published figures only, and every assumed number is marked | A reader can check or change each one |
 | 2026-12-21 | No boom pressure for climbing, speeding up or descending | The pressure method covers steady flight, and focusing is not worked out |
 | 2026-12-22 | One site. The older single-route page is gone, and its three studies are now "Studies and checks" in the national planner | Two pages with different weather and rules could give two answers for one flight. The command line still runs the single-route method |
+| 2026-12-22 | Fuel and engine checks for three aircraft, and none for the X-59, the Mach 1.6 study airliner or your own figures | Those have no published weights, drag or engine figures to build on |
+| 2026-12-22 | A speed the engines cannot hold is crossed out in the comparison, and its fuel is not shown | A fuel figure for a flight that cannot be flown would mislead |
+| 2026-12-22 | The planner opens at 40,000 ft, down from 45,000 | Concorde often cannot hold quiet speeds higher up on long routes |

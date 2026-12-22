@@ -273,6 +273,38 @@ fn a_whole_flight_keeps_to_its_limits() {
     }
 }
 
+/// With an allowance for the forecast, no point is flown above the limit less
+/// the allowance for its hour, and the map shows the same number.
+#[test]
+fn planned_speeds_leave_room_for_the_forecast() {
+    let mut p = planner(12);
+    let allowance = json!({ "base": 0.02, "per_hour": 0.001, "age_h": 30 });
+    ask(&mut p, json!({ "op": "path", "stops": [JFK, DEN] }));
+    let q = |allowance: Value| json!({ "op": "flight", "hour": 0, "alt_ft": 45e3, "signal_m": 100, "craft": concorde(), "fields_ft": [13, 5434], "allowance": allowance });
+    let (free, held) = (ask(&mut p, q(json!(null))), ask(&mut p, q(allowance.clone())));
+    assert!(held["error"].is_null(), "{}", held["error"]);
+    assert!(free["top_mach"].as_f64().unwrap() > held["top_mach"].as_f64().unwrap() + 0.04);
+    assert!(free["minutes"].as_f64().unwrap() < held["minutes"].as_f64().unwrap());
+    let mut fast = 0;
+    for r in held["points"].as_array().unwrap() {
+        let v = |k: &str| r[k].as_f64().unwrap();
+        let want = r["limit"]["buffered"].as_f64().unwrap() - 0.02 - 0.001 * (30.0 + v("hour"));
+        assert!((v("planned") - want).abs() < 1e-9);
+        if v("flown") > 1.0 {
+            fast += 1;
+            assert!(v("flown") <= want + 1e-3, "{} over {want}", v("flown"));
+        }
+    }
+    assert!(fast > 10, "only {fast} points above Mach 1");
+    let map = |a: Value| json!({ "op": "field", "hour": 2, "heading": 270, "alt_ft": 45e3, "signal_m": 100, "allowance": a });
+    let (a, b) = (ask(&mut p, map(json!(null))), ask(&mut p, map(allowance)));
+    let at = |f: &Value| f["mach"][2000].as_f64().unwrap();
+    assert!((at(&a) - at(&b) - 0.052).abs() < 2e-4);
+    for bad in [json!({ "base": 0.5, "per_hour": 0, "age_h": 0 }), json!({ "base": 0.02 })] {
+        assert!(ask(&mut p, q(bad))["error"].is_string());
+    }
+}
+
 /// With no weather change the time follows from the speeds, which a hand sum can check.
 #[test]
 fn flight_time_is_close_to_a_hand_sum() {

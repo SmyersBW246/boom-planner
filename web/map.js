@@ -7,7 +7,7 @@ import { put, line, text, closest } from './svg.js';
 
 const W = 975, H = 610, FINE = 2; // the bands are drawn at twice the map's own size
 export const BANDS = [
-  [-Infinity, '#c3c9d6', 'No quiet supersonic speed'], [1, '#c9e0fb'], [1.03, '#a3c8f6'], [1.06, '#78abed'],
+  [-Infinity, '#c3c9d6', 'Stay below Mach 1'], [1, '#c9e0fb'], [1.03, '#a3c8f6'], [1.06, '#78abed'],
   [1.1, '#4a89df'], [1.15, '#2a67c2'], [1.2, '#174b9f'], [1.3, '#0a2a78'],
 ];
 const rgb = BANDS.map(([, c]) => parseInt(c.slice(1), 16));
@@ -87,14 +87,14 @@ export function drawRoute(route, at, stops, pick) {
   const svg = put('route-layer', W, H, b, `Map of the route from ${stops[0].city} to ${stops.at(-1).city}`, (x, y) => {
     const i = closest(xy.map((_, j) => j), j => Math.hypot(xy[j][0] - x, xy[j][1] - y));
     if (Math.hypot(xy[i][0] - x, xy[i][1] - y) < 14 * k) {
-      const m = route.points[i].limit.buffered;
-      return { say: `${int(route.points[i].km / 1.852)} nautical miles in\n${m > 1 ? 'Limit ' + mach(m) : 'No quiet supersonic speed'}\nSelect to see why`, mark: `<circle cx="${xy[i][0]}" cy="${xy[i][1]}" r="${8 * k}" fill="#fff" stroke="#0d1b3e" stroke-width="${2.5 * k}"/>` };
+      const m = route.points[i].planned;
+      return { say: `${int(route.points[i].km / 1.852)} nautical miles in\n${m > 1 ? 'Planned limit ' + mach(m) : 'Stay below Mach 1'}\nSelect to see why`, mark: `<circle cx="${xy[i][0]}" cy="${xy[i][1]}" r="${8 * k}" fill="#fff" stroke="#0d1b3e" stroke-width="${2.5 * k}"/>` };
     }
     if (!field) return null;
     const [lat, lon] = unproject(x, y);
     const m = sample(field, (field.north - lat) / field.step, (lon - field.west) / field.step);
     if (m == null || !onLand(lat, lon)) return null;
-    return { say: `${lat.toFixed(1)}° N, ${(-lon).toFixed(1)}° W\n${m >= 1 ? `Limit about Mach ${down(m)}` : 'No quiet supersonic speed'}`, mark: '' };
+    return { say: `${lat.toFixed(1)}° N, ${(-lon).toFixed(1)}° W\n${m >= 1 ? `Planned limit about Mach ${down(m)}` : 'Stay below Mach 1'}`, mark: '' };
   });
   svg.querySelectorAll('[data-size]').forEach(n => { n.style.fontSize = `${14 * k}px`; });
   svg.onclick = e => {

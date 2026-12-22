@@ -23,3 +23,4 @@ When NASA's PCBoom arrives, run the F-18 case and a few routes against it. Nothi
 
 ## 2026-12-22
 - One site, on the `one-site` branch. The balloon study, the NASA comparison and the forecast error chart moved into the national planner as "Studies and checks", and the older page and its build were removed. Checked in a browser at desktop and phone widths with no errors.
+- Fuel and engine estimate on the `one-site` branch for Concorde, Overture and a new NASA study business jet. It lands within 5% of published fuel and range at cruise speed. At quiet speeds the flight burns about 15 to 50% more than staying subsonic, and Concorde needs reheat or cannot hold the speed above about 40,000 ft on long routes.

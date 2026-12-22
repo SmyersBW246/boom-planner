@@ -133,6 +133,8 @@ th:first-child, td:first-child { text-align: left; }
 .cells button { width: 100%; padding: .5rem 0; border: 0; border-radius: 3px; }
 .cells button:hover { box-shadow: inset 0 0 0 2px var(--ink); }
 .cells [aria-pressed=true] { box-shadow: inset 0 0 0 3px var(--boom), inset 0 0 0 4px #fff; font-weight: 700; }
+.no { background: #fff; color: var(--muted); text-decoration: line-through; box-shadow: inset 0 0 0 1px #c9cfdb; }
+.fuel { grid-column: 1 / -1; max-width: 46rem; }
 .g0 { background: #dde2ec; } .g1 { background: #c6ddfa; } .g2 { background: #9cc3f5; }
 .g3 { background: #2f73d0; color: #fff; } .g4 { background: #174b9f; color: #fff; } .g5 { background: #0a2a78; color: #fff; }
 

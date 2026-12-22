@@ -24,11 +24,12 @@ for (const h of hours) physics.add(1, gunzipSync(fs.readFileSync(`${dir}/${h.fil
 const airports = json('web/data/airports.json'), at = code => airports.find(a => a[0] === code).slice(4, 6);
 const base = { hour: 0, alt_ft: 45000, signal_m: 91.4 };
 const planes = json('web/data/aircraft.json'), figures = ({ top_mach, subsonic, ceiling_ft, takeoff_kt, landing_kt, climb_fpm }) => ({ top_mach, subsonic, ceiling_ft, takeoff_kt, landing_kt, climb_fpm });
-const craft = figures(planes[0]);
+const craft = { ...figures(planes[0]), fuel: planes[0].fuel };
+assert.ok(craft.fuel);
 const questions = [
   { op: 'path', stops: [at('DEN'), at('ORD'), at('JFK')] },
   { op: 'route', ...base, reverse: false },
-  { op: 'flight', ...base, craft, fields_ft: [5434, 13] },
+  { op: 'flight', ...base, allowance: { base: 0.02, per_hour: 0.0002, age_h: 5 }, craft, fields_ft: [5434, 13] },
   { op: 'spot', i: 20, ...base, heading: 80 },
   { op: 'ray', i: 20, ...base, heading: 80, mach: 1.03 },
   { op: 'ray', i: 20, ...base, heading: 80, mach: 1.3 },
@@ -83,7 +84,10 @@ assert.ok(!places.readyRoutes().includes('undefined'));
 physics.ask(questions[0]);
 const craftPage = await bundle('web/aircraft.js', { AIRCRAFT: planes, MAP, AIRPORTS: airports, ROUTES });
 for (const p of planes) {
-  const f = physics.ask({ op: 'flight', ...base, craft: figures(p), fields_ft: [5434, 13] });
+  assert.ok(!p.fuel || (p.fuel_note && p.fuel_source[1].startsWith('https://')), `${p.id} has fuel figures without a source`);
+  const f = physics.ask({ op: 'flight', ...base, craft: craftPage.whole(p), fields_ft: [5434, 13] });
+  assert.equal(!!f.fuel, !!p.fuel, p.id);
+  if (f.fuel) assert.ok(f.fuel.phases.reduce((n, x) => n + x.kg, 0) < f.fuel.used_kg && f.fuel.needed_kg > f.fuel.used_kg, p.id);
   assert.ok(f.top_mach <= p.top_mach && f.minutes > 60, p.id);
   assert.ok(p.assumed.every(k => k in figures(p)) && p.source[1].startsWith('https://'), p.id);
   assert.deepEqual(craftPage.fromLink(craftPage.toLink(p)), p);

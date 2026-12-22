@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 
 use crate::fuel::{Moment, Plane};
-use crate::session::{limit_json, num, settings, Res, Session, Settings};
+use crate::session::{limit_json, num, planned, settings, Res, Session, Settings};
 
 /// Seconds between steps.
 const DT: f64 = 5.0;
@@ -30,6 +30,8 @@ const SPARE: f64 = 500.0 * FT / 60.0;
 /// The aircraft only goes supersonic when it can stay so for this far, m.
 const WORTH: f64 = 200_000.0;
 
+/// Phases flown level at a held speed: subsonic and supersonic cruise.
+const STEADY: [usize; 2] = [2, 4];
 pub(crate) const PHASES: [&str; 8] =
     ["takeoff", "climb", "subsonic", "accelerate", "supersonic", "slow", "descent", "landing"];
 
@@ -100,9 +102,13 @@ impl Limits<'_> {
         let key = (i, self.hour(t));
         if let Some(l) = self.known.get(&key) { return Ok(*l); }
         let (prof, c) = self.s.column(i, key.1, self.set.altitude, self.set.step)?;
-        let l = self.s.fly(&c, prof, self.s.points[i].course[0], self.set, None)?.0;
+        let l = self.s.fly(&c, prof, self.s.points[i].course[0], self.set, self.set.care(key.1), None)?.0;
         self.known.insert(key, (l, c.ground));
         Ok((l, c.ground))
+    }
+    /// The fastest speed planned at a route point, 0 where there is none.
+    fn planned(&mut self, i: usize, t: f64) -> Res<f64> {
+        Ok(planned(&self.at(i, t)?.0, self.set.care(self.hour(t))).unwrap_or(0.0))
     }
 }
 
@@ -201,7 +207,7 @@ impl Session {
                     let due = t + (self.points[i].along - x).max(0.0) / gs;
                     let mut m = c.top;
                     for at in [due - 120.0, due + 120.0] {
-                        m = m.min(lim.at(i, at.max(t))?.0.mach_buffered.unwrap_or(0.0));
+                        m = m.min(lim.planned(i, at.max(t))?);
                     }
                     if m > 1.0 { want = want.min(bleed(m * sound, start - gs * DT)); }
                     else if !fast || start <= 0.0 { quiet = false; }
@@ -254,12 +260,13 @@ impl Session {
                 let plane = Plane::read(f)?;
                 let plan = |steps: &[Step]| {
                     let path: Vec<_> = steps.iter().map(|s| Moment { t: s.t, h: s.h, mach: s.mach }).collect();
-                    plane.plan(&path, &steps.iter().map(|s| s.phase).collect::<Vec<_>>(), &PHASES)
+                    plane.plan(&path, &steps.iter().map(|s| s.phase).collect::<Vec<_>>(), &PHASES, &STEADY)
                 };
                 let mut out = plan(&steps);
-                // The same aircraft on the same path, never passing the speed of sound.
+                // The same aircraft on the same path, never passing the speed of sound, at the
+                // height that suits it best.
                 let slow = Craft { top: craft.subsonic, ..craft };
-                out["subsonic_only_kg"] = plan(&self.march(&slow, set.altitude, fields, &mut lim)?)["used_kg"].clone();
+                out["subsonic_only_kg"] = plan(&self.march(&slow, plane.slow_height(craft.subsonic).min(craft.ceiling), fields, &mut lim)?)["used_kg"].clone();
                 out
             }
         };
@@ -291,7 +298,7 @@ impl Session {
                 "i": i, "lat": p.pos.0, "lon": p.pos.1, "km": p.along / 1000.0, "minutes": t / 60.0,
                 "hour": lim.hour(t), "track": p.course[0], "ground_m": ground, "flown": mix(a.mach, b.mach),
                 "ground_speed_kt": mix(a.gs, b.gs) / KT, "altitude_ft": mix(a.h, b.h) / FT,
-                "phase": PHASES[a.phase], "limit": limit_json(&l),
+                "phase": PHASES[a.phase], "limit": limit_json(&l), "planned": planned(&l, set.care(lim.hour(t))),
             }));
         }
         // Enough steps to draw: every phase change, and one every half minute.

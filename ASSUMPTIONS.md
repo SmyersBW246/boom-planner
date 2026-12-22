@@ -25,3 +25,5 @@ Things the results depend on that are not measured here.
 21. **Descent** drops 1,000 ft for every 3 nautical miles, and slowing down takes about one second per knot.
 22. **The ordinary airliner** cruises at Mach 0.85 and 37,000 ft, takes off at 155 knots, lands at 140 and climbs at 3,000 ft/min near the ground. These are round numbers.
 23. **Aircraft figures** marked as assumed in `web/data/aircraft.json` are my estimates. That is every takeoff, landing and climb figure except Concorde's.
+24. **Fuel** uses one lift-to-drag ratio below Mach 0.95 and one above 1.05, a straight line between, and a best height that rises as weight falls. Air is the standard atmosphere. Taxi is 20 minutes at idle, and the reserve is a 200 nautical mile diversion plus 45 minutes. The 200 miles is my choice.
+25. **Fuel figures I assumed:** a 10 tonne Concorde load, its dry thrust at Mach 2 worked back from a cruise point, the NASA study jet's lift-to-drag ratio below Mach 1 and best heights, and everything for Overture except takeoff weight, takeoff thrust and range. Overture's were chosen to reach its target range.

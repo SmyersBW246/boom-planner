@@ -5,7 +5,7 @@
 //! published point at sea level and one at cruise. Fuel burned is thrust times
 //! published specific fuel consumption. Still a planning estimate: it does not
 //! know about temperature, engine wear, trim or air traffic.
-use boom_core::atmosphere::standard;
+use boom_core::atmosphere::{standard, standard_height};
 use boom_core::{sound_speed, FT};
 use serde_json::{json, Value};
 
@@ -52,7 +52,7 @@ pub struct Moment { pub t: f64, pub h: f64, pub mach: f64 }
 
 /// What the engines do at one moment.
 #[derive(Clone, Copy)]
-pub struct Work { pub need: f64, pub dry: f64, pub most: f64, pub flow: f64 }
+pub struct Work { pub drag: f64, pub need: f64, pub dry: f64, pub most: f64, pub flow: f64 }
 
 fn line(pts: &[(f64, f64)], x: f64) -> f64 {
     let k = pts.partition_point(|p| p.0 <= x);
@@ -114,12 +114,13 @@ impl Plane {
     /// Thrust and fuel flow at a weight, climbing at `up` m/s and gaining `gain` m/s².
     pub fn work(&self, kg: f64, mach: f64, h: f64, up: f64, gain: f64) -> Work {
         let v = mach * sound_speed(standard(h).t);
-        let need = (self.drag(kg, mach, h) + kg * (gain + G * up / v)).max(0.0);
+        let drag = self.drag(kg, mach, h);
+        let need = (drag + kg * (gain + G * up / v)).max(0.0);
         let dry = self.dry(mach, h);
         let most = dry * self.reheat.0;
         let extra = (need.min(most) - dry).max(0.0);
         let flow = (need.min(dry) * line(&self.sfc, mach) + extra * self.reheat.1) * TSFC;
-        Work { need, dry, most, flow: flow.max(self.idle()) }
+        Work { drag, need, dry, most, flow: flow.max(self.idle()) }
     }
 
     /// Fuel used up to each moment, kg, and the engines' work after it, leaving the gate with `fuel` kg.
@@ -150,8 +151,14 @@ impl Plane {
         kg * G / self.ratio.0 * line(&self.sfc, RISE.0) * TSFC * time
     }
 
-    /// Fuel for the flight. `steady` marks the steps flown level at a held speed.
-    pub fn plan(&self, path: &[Moment], phases: &[usize], names: &[&str]) -> Value {
+    /// Best height below the speed of sound with half the fuel left, m.
+    pub fn slow_height(&self, mach: f64) -> f64 {
+        let p = (self.empty + self.payload + 0.5 * self.room()) / (line(&self.best, mach) * mach * mach);
+        standard_height(p.min(standard(0.0).p))
+    }
+
+    /// Fuel for the flight. `steady` lists the phases flown level at a held speed.
+    pub fn plan(&self, path: &[Moment], phases: &[usize], names: &[&str], steady: &[usize]) -> Value {
         let reserve = self.reserve();
         let after = 0.25 * TAXI * self.idle();
         let (room, mut fuel) = (self.room(), 0.5 * self.room());
@@ -169,17 +176,27 @@ impl Plane {
         let mut kg = vec![0.0; names.len()];
         let mut reheat = vec![0.0; names.len()];
         let mut short = vec![0.0; names.len()];
+        // Minutes at a held speed in all, on reheat, and beyond what the engines can give.
+        let mut held = [0.0; 3];
         for (k, w) in run.1.iter().enumerate() {
             let (dt, p) = ((path[k + 1].t - path[k].t) / 60.0, phases[k]);
             kg[p] += run.0[k + 1] - run.0[k];
             if w.need > w.dry * 1.001 && w.most > w.dry { reheat[p] += dt; }
             if w.need > w.most * 1.001 { short[p] += dt; }
+            if steady.contains(&p) {
+                held[0] += dt;
+                if w.drag > w.dry && w.most > w.dry { held[1] += dt; }
+                if w.drag > w.most { held[2] += dt; }
+            }
         }
         let rows: Vec<Value> = (0..names.len()).filter(|&p| kg[p] > 0.0)
             .map(|p| json!({ "phase": names[p], "kg": kg[p], "reheat_min": reheat[p], "short_min": short[p] })).collect();
         json!({
             "used_kg": used, "reserve_kg": reserve, "needed_kg": need, "room_kg": room, "enough": need <= room + 1.0,
-            "takeoff_kg": self.empty + self.payload + fuel, "reheat": self.reheat.0 > 1.0, "phases": rows,
+            "takeoff_kg": self.empty + self.payload + fuel, "reheat": self.reheat.0 > 1.0,
+            "steady_min": held[0], "steady_reheat_min": held[1], "steady_short_min": held[2],
+            // A few minutes over, while still heavy, would mean flying slightly slower.
+            "holds": held[2] <= 0.05 * held[0], "phases": rows,
         })
     }
 }
@@ -274,7 +291,7 @@ mod tests {
     fn plans_enough_or_says_no() {
         let c = plane("concorde");
         let level = |hours: f64| (0..=(hours * 60.0) as usize).map(|k| Moment { t: 60.0 * k as f64, h: 28_000.0 * FT, mach: 0.95 }).collect::<Vec<_>>();
-        let plan = |hours: f64| { let p = level(hours); c.plan(&p, &vec![0; p.len()], &["subsonic"]) };
+        let plan = |hours: f64| { let p = level(hours); c.plan(&p, &vec![0; p.len()], &["subsonic"], &[0]) };
         let (short, long) = (plan(2.0), plan(9.0));
         assert_eq!((&short["enough"], &long["enough"]), (&json!(true), &json!(false)));
         let sum = short["used_kg"].as_f64().unwrap() + short["reserve_kg"].as_f64().unwrap();
