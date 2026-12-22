@@ -120,11 +120,19 @@ async function newPath() {
 /** The ground track through the airports and any turning points. */
 async function track(mine) {
   const q = { op: 'path', stops: s.stops.map(a => [a.lat, a.lon]), ...(bends && { bends }) };
-  const got = await engine.answer(q);
+  let got;
+  try { got = await engine.answer(q); } catch (e) {
+    if (mine !== job || !bends) throw e;
+    bends = null;
+    lost = 'The turning points in this link do not fit this route, so the shortest path is shown.';
+    return track(mine);
+  }
   if (mine !== job) return;
   path = got;
   engine.slow(q).catch(() => {}); // the background copy needs the same track
 }
+let lost = ''; // said once when a link's turning points had to be dropped
+let searched = false; // the bends came from a search on this forecast, not from a link
 /** Everything a bent path depends on. When one of these changes the path is no longer the right one. */
 const choices = () => JSON.stringify([s.stops.map(a => a.code), engine.times[s.dep], s.alt, s.wave, s.care, planes.toLink(s.craft)]);
 const question = () => ({ hour: s.dep, alt_ft: s.alt, signal_m: metres(), allowance: allowance(), craft: planes.whole(s.craft), fields_ft: fields(s.stops) });
@@ -185,13 +193,13 @@ function bendWords() {
   const d = route.shortest;
   $('bend').textContent = d ? 'Go back to the shortest path' : 'Find a faster path';
   $('bend').hidden = false;
-  if (!d) { $('bend-say').textContent = ''; return; }
+  if (!d) { $('bend-say').textContent = lost; lost = ''; return; }
   const saves = Math.round(d.minutes - route.minutes), more = Math.round((route.km - d.km) / NMI);
   const worse = d.holds === false ? 'the engines cannot hold the speeds' : d.enough === false ? 'the fuel does not last' : '';
   const time = saves >= 1 ? `lands ${int(saves)} minute${saves > 1 ? 's' : ''} earlier than on` : saves <= -1 ? `takes ${int(-saves)} minute${saves < -1 ? 's' : ''} longer than` : 'takes about as long as';
   const f = route.fuel, extra = f && f.holds && d.holds ? f.used_kg - d.used_kg : null;
   const fuel = extra == null || Math.abs(extra) * LB < 100 ? '' : ` It burns about ${pounds(Math.abs(extra))} ${extra > 0 ? 'more' : 'less'} fuel.`;
-  $('bend-say').textContent = `This path bends up to ${int(path.aside_km / NMI)} nautical miles to the side to make better use of the weather, and ${time} the shortest path, the dashed line on the map.${worse ? ` On the shortest path ${worse}.` : ''} It is ${more < 1 ? 'less than a nautical mile' : `${int(more)} nautical mile${more > 1 ? 's' : ''}`} longer.${fuel} It is the fastest path found, and airspace and other traffic are not considered.`;
+  $('bend-say').textContent = `This path bends up to ${int(path.aside_km / NMI)} nautical miles to the side to make better use of the weather, and ${time} the shortest path, the dashed line on the map.${worse ? ` On the shortest path ${worse}.` : ''} It is ${more < 1 ? 'less than a nautical mile' : `${int(more)} nautical mile${more > 1 ? 's' : ''}`} longer.${fuel} ${searched ? 'It is the fastest path found, and airspace' : 'It came with the link, and a new search on this forecast may find a faster one. Airspace'} and other traffic are not considered.${shown.care ? '' : ' With the faster speed margin, bent paths went over their limit more often than the shortest ones in old forecasts, so the chance of no boom is probably a little lower than shown.'}`;
 }
 $('bend').onclick = async () => {
   if (!fresh) return;
@@ -205,6 +213,7 @@ $('bend').onclick = async () => {
     return;
   }
   const mine = job, alive = () => mine === job, wanted = choices();
+  const held = document.activeElement === $('bend');
   $('bend').disabled = true;
   $('bend-say').textContent = 'Looking for a faster path. This can take up to half a minute.';
   try {
@@ -220,6 +229,7 @@ $('bend').onclick = async () => {
     }
     bends = b.bends;
     bendsFor = wanted;
+    searched = true;
     keepCompare = true;
     s.i = -1;
     const next = ++job;
@@ -230,7 +240,11 @@ $('bend').onclick = async () => {
     if (!alive()) return;
     $('bend-say').textContent = `The search stopped. ${e.message}.`;
     console.warn(e);
-  } finally { $('bend').disabled = !fresh; }
+  } finally {
+    $('bend').disabled = !fresh;
+    // A button that was off or hidden loses the keyboard, so give it back.
+    if (held && document.activeElement === document.body) ($('bend').hidden || !fresh ? $('bend-say') : $('bend')).focus();
+  }
 };
 
 /** Start above the biggest city on the way. */
@@ -545,7 +559,7 @@ $('csv').onclick = () => {
 };
 $('json').onclick = () => save(fileName('json'), 'application/json', JSON.stringify({
   ...about(), distance_nmi: +(route.km / NMI).toFixed(1), takeoff_to_landing_minutes: +route.minutes.toFixed(1),
-  ordinary_airliner_minutes: +route.minutes_airliner.toFixed(1), supersonic_share: +route.supersonic_share.toFixed(3), chance_no_boom_lands: +quietChance().toFixed(2),
+  ordinary_airliner_minutes: +route.minutes_airliner.toFixed(1), supersonic_share: +route.supersonic_share.toFixed(3), chance_no_boom_lands: Math.floor(quietChance() * 100) / 100,
   fuel_estimate: route.fuel && { engines_can_hold_the_speeds: route.fuel.holds, enough_fuel: route.fuel.holds ? route.fuel.enough : null,
     fuel_used_lb: fuelLb(route.fuel.used_kg), reserve_lb: fuelLb(route.fuel.reserve_kg), most_fuel_lb: fuelLb(route.fuel.room_kg) },
   phases: route.phases.map(p => ({ phase: p.phase, minutes: +p.minutes.toFixed(1), distance_nmi: +(p.km / NMI).toFixed(1) })), points: legs(),
@@ -592,6 +606,7 @@ function recall() {
     if (k >= 0) s.dep = k; else note += 'The departure in this link is outside the current forecast, so another time is shown.';
   }
   bends = null;
+  searched = false;
   if (q.get('bends') && !note) {
     bends = q.get('bends').split('*').map(l => l ? l.split('_').map(p => p.split(',').map(Number)) : []);
     bendsFor = choices();

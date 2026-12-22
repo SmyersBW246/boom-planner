@@ -170,6 +170,27 @@ impl Session {
         Ok(out.unwrap())
     }
 
+    /// `fly` at a route point. Where the route turns, the aircraft is still on the
+    /// old course as it arrives, so the lowest limit from the old course round to
+    /// the new one counts.
+    pub(crate) fn pass(&self, c: &Column, prof: &Profile, i: usize, back: bool, s: &Settings, care: f64, fixed: Option<f64>) -> Res<(Limit, f64, f64)> {
+        let course = self.points[i].course;
+        let (new, old) = (course[back as usize], course[!back as usize] + 180.0);
+        let mut best = self.fly(c, prof, new, s, care, fixed)?;
+        let turn = (new - old + 540.0).rem_euclid(360.0) - 180.0;
+        if turn.abs() < 0.5 { return Ok(best); }
+        let low = |l: &Limit| l.mach_buffered.unwrap_or(0.0);
+        let n = (turn.abs() / 10.0).ceil();
+        for k in 0..n as usize {
+            let one = self.fly(c, prof, old + turn * k as f64 / n, s, care, fixed)?;
+            if low(&one.0) < low(&best.0) { best = one; }
+        }
+        // The speed over the ground is the one on the course ahead.
+        let l = prof.at(c.cruise);
+        best.2 = wind_triangle(new, best.1 * sound_speed(l.t), (l.east, l.north)).ok_or("the wind is too strong to hold this course")?.1;
+        Ok(best)
+    }
+
     /// The whole flight at the limit, and the same flight at an ordinary
     /// airliner's Mach 0.85 for comparison.
     fn route(&self, q: &Value) -> Res<Value> {
@@ -196,7 +217,7 @@ impl Session {
                 for _ in 0..3 {
                     let hour = (depart + arrive / 3600.0).round() as usize;
                     got = self.column(i, hour, s.altitude, s.step).and_then(|(prof, c)| {
-                        let f = self.fly(&c, prof, track, &s, s.care(hour), fixed)?;
+                        let f = self.pass(&c, prof, i, back, &s, s.care(hour), fixed)?;
                         Ok((hour, c.ground, f))
                     });
                     match (&got, last_gs) {

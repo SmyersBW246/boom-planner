@@ -152,6 +152,28 @@ fn a_stop_on_the_way_changes_the_path_and_direction() {
 }
 
 #[test]
+fn a_turn_keeps_to_the_lowest_limit_on_the_way_round() {
+    let mut p = planner(12);
+    let q = |op: &str, back: bool| json!({ "op": op, "hour": 0, "alt_ft": 45000, "signal_m": 100, "reverse": back, "craft": concorde(), "fields_ft": [null, null] });
+    let quiet = |v: &Value| v["limit"]["buffered"].as_f64().unwrap();
+    for (a, c) in [(DEN, JFK), (JFK, DEN)] {
+        ask(&mut p, json!({ "op": "path", "stops": [a, ATL] }));
+        let into = quiet(ask(&mut p, q("route", false))["points"].as_array().unwrap().last().unwrap());
+        ask(&mut p, json!({ "op": "path", "stops": [ATL, c] }));
+        let out = quiet(&ask(&mut p, q("route", false))["points"][0]);
+        assert!((into - out).abs() > 0.005, "the two courses should differ, {into} and {out}");
+        // The same turn, flown forwards by both calculations and backwards by the first.
+        for (op, back) in [("route", false), ("flight", false), ("route", true)] {
+            ask(&mut p, json!({ "op": "path", "stops": if back { [c, ATL, a] } else { [a, ATL, c] } }));
+            let r = ask(&mut p, q(op, back));
+            let at = r["points"].as_array().unwrap().iter().find(|v| (v["lat"].as_f64().unwrap() - ATL[0]).abs() < 1e-6).unwrap();
+            assert!(quiet(at) <= into.min(out) + 1e-9, "{op} {back}: {} above {into} or {out}", quiet(at));
+            assert!(at["flown"].as_f64().unwrap() <= quiet(at).max(0.95) + 1e-9);
+        }
+    }
+}
+
+#[test]
 fn it_says_which_hour_it_needs() {
     let mut p = planner(1);
     ask(&mut p, json!({ "op": "path", "stops": [DEN, JFK] }));

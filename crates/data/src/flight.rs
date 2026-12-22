@@ -102,7 +102,7 @@ impl Limits<'_> {
         let key = (i, self.hour(t));
         if let Some(l) = self.known.get(&key) { return Ok(*l); }
         let (prof, c) = self.s.column(i, key.1, self.set.altitude, self.set.step)?;
-        let l = self.s.fly(&c, prof, self.s.points[i].course[0], self.set, self.set.care(key.1), None)?.0;
+        let l = self.s.pass(&c, prof, i, false, self.set, self.set.care(key.1), None)?.0;
         self.known.insert(key, (l, c.ground));
         Ok((l, c.ground))
     }

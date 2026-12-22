@@ -44,9 +44,10 @@ fn ask(p: &mut Planner, q: Value) -> Res<Value> {
     match r["error"].as_str() { Some(e) => Err(e.into()), None => Ok(r) }
 }
 
-/// Supersonic points as (forecast limit less the limit that followed, flown
-/// above that limit, km). A place left with no limit counts as over.
-type Points = Vec<(Option<f64>, bool, f64)>;
+/// A supersonic point. A place where the later weather allows no supersonic
+/// speed has no miss and counts as over.
+struct Spot { miss: Option<f64>, over_quiet: bool, lands: bool, km: f64 }
+type Points = Vec<Spot>;
 
 struct Flight { month: usize, route: usize, back: bool, care: f64, direct: f64, best: f64, short: Points, bent: Points }
 
@@ -57,20 +58,22 @@ fn points(plan: &Value, after: &Value) -> Points {
         let (km, flown) = (x["km"].as_f64()?, x["flown"].as_f64()?);
         let step = km - std::mem::replace(&mut last, km);
         if flown <= 1.0 { return None; }
-        let real = y["limit"]["buffered"].as_f64().filter(|m| *m > 1.0);
-        Some((real.map(|r| x["limit"]["buffered"].as_f64().unwrap_or(1.0) - r), real.is_none_or(|r| flown > r), step))
+        let real = |k: &str| y["limit"][k].as_f64().filter(|m| *m > 1.0);
+        Some(Spot { miss: real("buffered").and_then(|r| Some(x["limit"]["buffered"].as_f64()? - r)),
+            over_quiet: real("buffered").is_none_or(|r| flown > r), lands: real("offtrack").is_none_or(|r| flown > r), km: step })
     }).collect()
 }
 
 fn sums(all: &[&Points]) -> Value {
     let p: Vec<_> = all.iter().flat_map(|v| v.iter()).collect();
-    let km: f64 = p.iter().map(|x| x.2).sum();
-    let mut miss: Vec<f64> = p.iter().map(|x| x.0.unwrap_or(1.0)).collect();
+    let km: f64 = p.iter().map(|x| x.km).sum();
+    let mut miss: Vec<f64> = p.iter().map(|x| x.miss.unwrap_or(1.0)).collect();
     miss.sort_by(f64::total_cmp);
-    let known: Vec<f64> = p.iter().filter_map(|x| x.0).collect();
+    let known: Vec<f64> = p.iter().filter_map(|x| x.miss).collect();
     let r = |x: f64, d: f64| (x * d).round() / d + 0.0;
-    json!({ "supersonic_km": r(km / all.len() as f64, 1.0), "km_over": r(p.iter().filter(|x| x.1).map(|x| x.2).sum::<f64>() / km, 1e5),
-        "flights_over": r(all.iter().filter(|v| v.iter().any(|x| x.1)).count() as f64 / all.len() as f64, 1e3),
+    let share = |t: fn(&Spot) -> bool| json!({ "km": r(p.iter().filter(|x| t(x)).map(|x| x.km).sum::<f64>() / km, 1e5),
+        "flights": r(all.iter().filter(|v| v.iter().any(t)).count() as f64 / all.len() as f64, 1e3) });
+    json!({ "flights": all.len(), "supersonic_km": r(km / all.len() as f64, 1.0), "over_quiet_limit": share(|x| x.over_quiet), "boom_lands": share(|x| x.lands),
         "mean_miss": r(known.iter().sum::<f64>() / known.len() as f64, 1e4), "miss_95": r(miss[(miss.len() * 95 / 100).min(miss.len() - 1)], 1e4) })
 }
 

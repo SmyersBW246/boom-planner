@@ -267,9 +267,10 @@ mod tests {
 
     #[test]
     fn matches_concorde_at_mach_2() {
-        // The cruise control manual, as quoted by a Concorde pilot: 17,232 kg/h at 110 t, 60,000 ft.
+        // The cruise control manual, as quoted by a Concorde pilot: 17,232 kg/h at 110 t, 60,000 ft,
+        // in air 15 C colder than standard. At one Mach number the flow goes with the square root of temperature.
         let w = plane("concorde").work(110e3, 2.0, 60_000.0 * FT, 0.0, 0.0);
-        near(w.flow * 3600.0, 17_232.0, 0.08, "Concorde fuel at Mach 2, kg/h");
+        near(w.flow * 3600.0, 17_232.0 * (216.65_f64 / 201.65).sqrt(), 0.03, "Concorde fuel at Mach 2, kg/h");
         assert!(w.need <= w.dry);
     }
 

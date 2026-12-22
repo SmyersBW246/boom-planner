@@ -1,6 +1,6 @@
 [
 {"id":"concorde","name":"Concorde","top_mach":2.04,"subsonic":0.95,"ceiling_ft":60000,"takeoff_kt":214,"landing_kt":162,"climb_fpm":5000,"range_nmi":3550,
- "note":"Retired in 2003. The range is with full tanks. With a full load it is 2,760 nautical miles.","assumed":[],
+ "note":"Retired in 2003. The range is with full tanks. With a full load, flown below the speed of sound, it is 2,760 nautical miles.","assumed":[],
  "fuel":{"empty_kg":78700,"payload_kg":10000,"tank_kg":95680,"takeoff_kg":185070,"ld_subsonic":11.47,"ld_supersonic":7.14,"best_at_kg":158757,"best_ft":[[1.2,40000],[2,55000]],"engines":4,"thrust_lbf":31350,"cruise_thrust":{"mach":2,"ft":60000,"lbf":8600},"reheat":1.2,"reheat_sfc":3.9,"sfc":[[0,0.74],[1,1.1],[2,1.165]]},
  "fuel_note":"Weights, drag, thrust and fuel use come from published Concorde figures. This site assumed a load of 10 tonnes, about 100 passengers, and worked the dry thrust at Mach 2 back from a cruise figure.",
  "fuel_source":["Starr, The Supersonic Conundrum", "https://fredstarr.com/wp-content/uploads/The-Supersonic-Conundrum-pdf.pdf"],

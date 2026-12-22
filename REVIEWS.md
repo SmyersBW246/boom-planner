@@ -82,6 +82,34 @@ Checked by me before the independent review below.
 | Check | Result |
 |---|---|
 | Fuel against published figures | Within 5% for Concorde and the NASA study jet at cruise speed. Nothing published to compare at quiet speeds |
-| 135 curved paths on seven route and hour pairs against the search | None faster by more than 0.4 minutes |
+| 135 curved paths on seven route and hour pairs against the search | None faster by more than 0.4 minutes. Measured before the turn rule below was added and not repeated since |
 | A bent path flown through the full calculation | Same time as the search gave, and never above the planned limit |
 | In the browser on Los Angeles to New York | The search took 8 seconds. The dashed line, going back, changing the altitude, reopening a link and the message for no gain all worked, at desktop and 375 pixel widths, with no console errors |
+
+### Bent paths on old forecasts
+
+123 days from 2022 to 2026, six routes, Concorde at 40,000 ft, forecasts 24 hours ahead with the weather held still. The check is the start of the NOAA run made a day later, so it is the same model and no balloons are involved. Run with `boom-ingest bends DIR OUT.json`, saved in `results/bends.json`.
+
+| | Safer margin | Faster margin |
+|---|---|---|
+| Flights that gain a minute or more | 18% of 738 | 14% of 738 |
+| Typical and largest gain | 1.5 and 6.4 min | 1.6 and 7.8 min |
+| Boom lands somewhere, shortest against bent | 0% and 0% | 0.9% and 2.8% |
+| Over the quiet limit somewhere, shortest against bent | 0% and 0.8% | 3.8% and 15.1% |
+
+The last two rows cover only the flights that were bent, 118 and 106 of them.
+
+### Independent review
+
+| Finding | What was done |
+|---|---|
+| At a turn the speed was checked only on the outgoing course. Los Angeles to Dallas over Denver reached Mach 1.054 where the incoming limit was 0.999 | Fixed with the lowest limit through the turn, and a test added |
+| A damaged turning point in a link stopped the page | Fixed for any turning point the planner cannot use, including ones off the map. The page says so and shows the shortest path |
+| A note gave Concorde 2,760 nautical miles for the wrong kind of flight | Fixed against the source |
+| Turning points from an old link were called the fastest path found | Fixed |
+| The fuel check ignored that the published figure was for air 15 °C colder than standard | Fixed. The estimate is now 1% high in place of a looser match |
+| The airliner comparison and the 30 degree turn limit were described wrongly | Fixed |
+| Keyboard focus was lost after a search | Fixed |
+| Very long flights with several stops could run past the hours of forecast loaded | Left as it is. The three spare hours cover the flights this map allows |
+
+The review did not open the NASA jet's report or run the page in a browser.
