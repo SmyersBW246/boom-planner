@@ -7,6 +7,8 @@
 //! NOMADS cuts out the country before sending it (about 4 MB an hour). The
 //! open data bucket on S3 sends whole-globe fields (about 75 MB an hour) and
 //! is the fallback when NOMADS does not answer.
+mod bends;
+
 use boom_core::{Buffer, Column, Profile, FT};
 use boom_data::grid::{field, stamp, Hour, CELLS, COLS, FIELDS, LEVELS, NORTH, ROWS, STEP, WEST};
 use grib::LatLons;
@@ -423,6 +425,7 @@ fn main() -> ExitCode {
     let done = match args.first().map(String::as_str) {
         Some("ask") => ask(&args[1..]),
         Some("check") => compare(),
+        Some("bends") => match &args[1..] { [dir, out] => bends::bends(dir, out), _ => Err("usage: boom-ingest bends DIR OUT.json".into()) },
         Some("past") => args.get(1).ok_or("usage: boom-ingest past DIR".to_string()).and_then(|d| past(d)),
         _ => run(),
     };

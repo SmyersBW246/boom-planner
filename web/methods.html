@@ -4,13 +4,15 @@
 <h2>What the quiet limit means</h2>
 <p>The quiet limit on this site is the fastest Mach number where the boom turns back at least one pressure wave length above the highest ground nearby, with the same room kept for sound heading off to the sides. The pressure wave length can be changed because it depends on the aircraft. Below the turning height a faint rumble can still carry down.</p>
 <p>Every limit is rounded down. The edge with no margin is the speed where the boom would just touch the ground.</p>
+<p>The planned limit is lower again, because forecasts miss. It takes a forecast allowance off the quiet limit, 0.021 Mach at the start of a forecast and 0.025 a day ahead. The speed margin setting takes off another 0.015 to protect the whole route, and it is on unless you change it. The map, the flight and the comparison table all use the planned limit.</p>
 
 <h2>How it is worked out</h2>
 <ul>
 <li>The forecast is sampled along the shortest path between the airports, at the time the aircraft passes each point.</li>
 <li>Temperature and wind from the ground to the cruise altitude give the speed of sound along each direction the boom leaves the aircraft. Humidity is left out, which lowers the limit slightly.</li>
 <li>The boom turns back where the speed of sound over the ground matches the speed of the wave. The tool finds the highest Mach number that keeps that height above the ground with the margin added.</li>
-<li>Where no quiet supersonic speed exists, the flight continues below the speed of sound.</li>
+<li>The forecast allowance and the speed margin come off that number, which gives the planned limit.</li>
+<li>Where the planned limit is not above the speed of sound, the flight continues below the speed of sound.</li>
 </ul>
 
 <h2>The whole flight</h2>
@@ -18,8 +20,8 @@
 <ul>
 <li>Takeoff starts as the wheels leave the ground. The aircraft stays at or below 250 knots until 10,000 ft, which is <a href="https://www.law.cornell.edu/cfr/text/14/91.117">the US speed limit</a>, and then climbs at 300 knots.</li>
 <li>The climb rate you see is the one near the ground. It shrinks with height to 500 ft per minute at the aircraft's highest altitude. Speeding up uses the same spare power, so the aircraft climbs more slowly while it does.</li>
-<li>It reaches the cruise altitude below the speed of sound and only then speeds up, in level flight, to the quiet limit or its own top speed. Concorde did it differently and sped up while climbing from about 30,000 ft, which <a href="https://ntrs.nasa.gov/citations/20160005998">a NASA study</a> describes.</li>
-<li>It speeds up only when the quiet limit stays above Mach 1 for at least the next 200 km. That distance includes the time spent speeding up and slowing down. It slows by about one knot each second.</li>
+<li>It reaches the cruise altitude below the speed of sound and only then speeds up, in level flight, to the planned limit or its own top speed. Concorde did it differently and sped up while climbing from about 30,000 ft, which <a href="https://ntrs.nasa.gov/citations/20160005998">a NASA study</a> describes.</li>
+<li>It speeds up only when the planned limit stays above Mach 1 for at least the next 200 km. That distance includes the time spent speeding up and slowing down. It slows by about one knot each second.</li>
 <li>The descent drops 1,000 ft for every 3 nautical miles. It is down to 250 knots by 10,000 ft and to landing speed by touchdown.</li>
 <li>The ordinary airliner it is compared with cruises at Mach 0.85 and 37,000 ft on the same path in the same wind. Its other figures are assumed.</li>
 <li>Taxi, the runway, holding and routes around the airports are left out of both times.</li>
@@ -73,13 +75,30 @@
 <tbody>
 <tr><td>NASA's published limits for 31 F-18 passes in the 2012 FaINT flight tests</td><td>Typical difference 0.006 Mach. The published limits barely changed over those days, so this checks the level and not every small swing.</td></tr>
 <tr><td>26,974 limits from 32 forecasts made between April and December 2026, against weather balloons</td><td>95% were less than 0.025 Mach too fast a day ahead, and 0.034 three days ahead. The balloons were at 12 stations and the heights were 35,000, 45,000 and 55,000 ft. Forecasts came from the same NOAA model through another provider, so the half-degree spacing below adds its own error.</td></tr>
-<tr><td>The same allowance on the first hours of forecasts from 2021 to 2026</td><td>It held for 94.5 to 95.5% of limits in each year. In January to March it held for 93%, and winter forecasts a day or more ahead have not been tested.</td></tr>
-<tr><td>How often the boom would still land at the limit shown</td><td>5% of the time in the first 12 hours of a forecast and 14% at 60 to 72 hours. Under 1% after taking off the forecast allowance given for each point.</td></tr>
+<tr><td>The same allowance on the first hours of forecasts from 2021 to 2026</td><td>It held for 94.5 to 95.5% of limits in each year. In January to March it held for 93%.</td></tr>
+<tr><td>113,484 limits from 861 NOAA forecast files from 2022 to 2026, from the first hour to three days ahead, against the same 12 balloon stations</td><td>The allowance held for 95% of limits in every season half a day or more ahead. In January to March it held for 93% half a day ahead and for 95% from one to three days ahead.</td></tr>
+<tr><td>How often the boom would still land at one place</td><td>At the quiet limit, 5% of the time in the first 12 hours of a forecast and 14% at 60 to 72 hours. With the allowance taken off, about 1% or less.</td></tr>
+<tr><td>How often no boom would land at any of about 11 balloon stations at the same moment, with the allowance taken off</td><td>The estimate below says 95.0% a day ahead and 95.5% was seen. Two days ahead it says 92.9% and 93.5% was seen.</td></tr>
 <tr><td>Forecast spacing of half a degree against the full quarter degree</td><td>95% within 0.009 Mach. The largest difference was 0.038.</td></tr>
 <tr><td>Boom pressure in a worked example from NASA TP-1122</td><td>Within 4%. For Concorde at Mach 1.97 it reads high, 103 Pa against about 78 Pa measured.</td></tr>
 <tr><td>How the boom fades to each side, against a published result from PCBoom, NASA's boom program</td><td>Within 2% of the peak pressure for one F-18 case read off a graph. PCBoom itself has not been run here.</td></tr>
 </tbody></table></div>
-<p>Those shares are for one place at a time. A route passes many places, so the chance that at least one limit on it is too fast is higher, and it has not been measured.</p>
+
+<h2>The chance for a whole route</h2>
+<p>A route passes many places, so a boom is more likely to land somewhere on it than at any one place. The planner gives the chance that none does. It comes from about 8,800 simulated flights for each forecast age, on 12 routes flown both ways at three altitudes. Each one used a real forecast, with misses drawn from the balloon checks. Places near each other miss together, and that link fades over about 125 km.</p>
+<div class="scroll"><table>
+<thead><tr><th>Speed margin</th><th>First hours</th><th>A day ahead</th><th>Two days ahead</th></tr></thead>
+<tbody>
+<tr><td>Each place, faster</td><td>83%</td><td>76%</td><td>75%</td></tr>
+<tr><td>Whole route, safer</td><td>96%</td><td>95%</td><td>93%</td></tr>
+</tbody></table></div>
+<p>These are averages for flights with about 2,500 km of supersonic distance. Shorter ones do better and longer ones do worse. The figure is an estimate and has not been checked on a real flight.</p>
+<ul>
+<li>It treats the route as a point every 20 km, about the distance the sound skims along near its turning height. With the faster setting a day ahead, points every 80 km give 87% and points every 5 km give 69%.</li>
+<li>NOAA's own forecasts start from the same balloons, so misses far from a station may be larger than the ones measured here.</li>
+<li>Balloons have errors of their own, which are counted here as forecast misses.</li>
+<li>It was worked out for a 300 ft pressure wave at 35,000, 45,000 and 55,000 ft, and up to two days ahead. Outside that it is carried on from the nearest results.</li>
+</ul>
 
 <h2>What it leaves out</h2>
 <ul>

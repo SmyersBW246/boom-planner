@@ -22,6 +22,11 @@ When NASA's PCBoom arrives, run the F-18 case and a few routes against it. Nothi
 - Independent review of the joined product. No quiet limit was exceeded on about 5,300 random flights. Fixed wording that credited the forecast allowance to six years of data when it was set on April to December 2026, and added a check by season. January to March came out at 93%.
 
 ## 2026-12-22
+- Planned speeds in the national planner now have the forecast allowance taken off. The route page still times its cruise at the quiet limit and shows the lower speed to hold beside it.
+- Winter forecasts tested out to 72 hours with 861 NOAA forecast files from 2022 to 2026. The allowance held for 95% of limits half a day or more ahead, so it stays as it was.
+- Chance of no boom anywhere on a route worked out from about 8,800 simulated flights for each forecast age. It is 76% a day ahead with the allowance and 95% with another 0.015 Mach off, which is now the default in the national planner. Results are in `results/past.json`.
+- Independent review of this work found the route points were too far apart and misses were linked over too long a distance, which flattered the chance. Both were changed and the study was run again.
+- Fixed a sentence on the planner that added the extra margin to the figure measured against balloons.
 - One site, on the `one-site` branch. The balloon study, the NASA comparison and the forecast error chart moved into the national planner as "Studies and checks", and the older page and its build were removed. Checked in a browser at desktop and phone widths with no errors.
 - Fuel and engine estimate on the `one-site` branch for Concorde, Overture and a new NASA study business jet. It lands within 5% of published fuel and range at cruise speed. At quiet speeds the flight burns about 15 to 50% more than staying subsonic, and Concorde needs reheat or cannot hold the speed above about 40,000 ft on long routes.
 - Faster path search on the `one-site` branch. On request it bends the route to suit the wind and temperature while staying at or below the planned limit. On nine flights with the December 21 forecast the best saving was 2 minutes, from Los Angeles to New York in Concorde, and six flights had less than a minute to gain. A separate sweep of 135 curved paths never beat it by more than 0.4 minutes.
