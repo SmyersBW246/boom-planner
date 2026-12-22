@@ -143,7 +143,7 @@ boom-planner/
     data/               IGRA and Open-Meteo parsing, quality control
     cli/                point, route and year commands
     web/                WebAssembly wrapper around core
-  site/                 static page: map, heading dial, side view, results
+  web/                  the site: planner, methods, studies and checks
   data/raw/             downloads (gitignored)
   data/sample/          small test files (committed)
   results/              year-study tables and figures

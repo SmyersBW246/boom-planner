@@ -1,0 +1,35 @@
+<h1>Studies and checks</h1>
+<p>Three studies sit behind the planner. The first shows how often the weather allows quiet supersonic flight. The other two compare its limits with NASA's flight tests and with weather balloons.</p>
+
+<section aria-labelledby="often-title">
+  <h2 id="often-title">How often does the weather allow it?</h2>
+  <p>Weather balloons measure the real air twice a day. Every usable midnight and noon (UTC) balloon from 2016 to 2026 was run through the same physics at 45,000 ft. A time counts as good here when the quiet limit was Mach 1.10 or faster. That line is a choice made for this study. In still air, Mach 1.10 takes 23% less time than the Mach 0.85 of an ordinary jet.</p>
+  <label class="pick">Balloons over <select id="station"></select></label>
+  <p id="often-say" class="big" aria-live="polite"></p>
+  <p id="often-from" class="quiet"></p>
+  <h3>Through the year</h3>
+  <p class="quiet">The line is the middle limit in each month. The band holds 8 in 10 balloon flights.</p>
+  <div id="months"></div>
+  <h3>Year by year</h3>
+  <p class="quiet">How often the limit was Mach 1.10 or faster.</p>
+  <div id="years"></div>
+  <details><summary>These charts in numbers</summary><div class="tables"><div class="scroll" id="months-table"></div><div class="scroll" id="years-table"></div><div class="scroll" id="speeds-table"></div></div></details>
+</section>
+
+<div class="pair">
+  <section aria-labelledby="nasa-title">
+    <h2 id="nasa-title">Against NASA's flights</h2>
+    <p id="nasa-say"></p>
+    <div id="nasa"></div>
+    <details><summary>Every pass in numbers</summary><div class="scroll" id="nasa-table"></div></details>
+  </section>
+  <section aria-labelledby="miss-title">
+    <h2 id="miss-title">Forecasts against balloons</h2>
+    <p id="miss-say"></p>
+    <div id="miss"></div>
+    <details><summary>This chart in numbers</summary><div class="scroll" id="miss-table"></div></details>
+  </section>
+</div>
+
+<h2>Where the data comes from</h2>
+<p>Balloon soundings are from the <a href="https://www.ncei.noaa.gov/products/weather-balloon/integrated-global-radiosonde-archive">NOAA Integrated Global Radiosonde Archive</a>. The flight test limits are from <a href="https://ntrs.nasa.gov/citations/20160007348">NASA's FaINT report</a>. A <a href="https://elib.dlr.de/143260/">study by the German Aerospace Center</a> followed a full year of weather and is a useful second opinion on the first chart. The other checks are listed under <a href="#methods">Methods and limits</a>.</p>

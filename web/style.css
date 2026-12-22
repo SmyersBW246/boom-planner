@@ -138,10 +138,21 @@ th:first-child, td:first-child { text-align: left; }
 
 .trust { display: grid; gap: .7rem; }
 .trust p { max-width: 48rem; }
-#methods { max-width: 50rem; margin-inline: auto; padding: clamp(1.8rem, 4vw, 3rem) var(--side); }
-#methods h2 { font-size: 1.35rem; margin: 2.2rem 0 .6rem; }
-#methods p, #methods li { max-width: 46rem; }
-#methods p + p { margin-top: .8rem; }
+#methods, #evidence { max-width: 50rem; margin-inline: auto; padding: clamp(1.8rem, 4vw, 3rem) var(--side); }
+#evidence { max-width: 66rem; }
+#methods, #evidence { scroll-margin-top: 20rem; }
+#evidence .pair svg { margin-top: .8rem; }
+#evidence section { padding: 0; margin-top: 2.6rem; max-width: none; }
+#evidence h3 { margin-top: 1.8rem; }
+#evidence .big { margin: 1rem 0 .5rem; }
+#evidence .pick { display: block; margin-top: 1rem; }
+#evidence details { margin-top: .8rem; }
+#evidence .tables { display: flex; flex-wrap: wrap; gap: .6rem 3rem; }
+#evidence .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 0 3.5rem; }
+#evidence .pair section { display: grid; grid-template-rows: subgrid; grid-row: span 4; align-content: start; }
+:is(#methods, #evidence) h2 { font-size: 1.35rem; margin: 2.2rem 0 .6rem; }
+:is(#methods, #evidence) :is(p, li) { max-width: 46rem; }
+:is(#methods, #evidence) p + p { margin-top: .8rem; }
 #methods ul { padding-left: 1.1rem; display: grid; gap: .5rem; }
 #methods td, #methods th { text-align: left; vertical-align: top; }
 footer { padding: 1.6rem var(--side) 2rem; border-top: 1px solid var(--line); font-size: .9rem; display: grid; gap: .3rem; }

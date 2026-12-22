@@ -29,29 +29,13 @@ The way the boom fades to either side of the flight path matches a published res
 
 ## Run it
 
-Build the page, then open `dist/boom-planner.html` in a browser. It is one file. It needs the internet for a live forecast and shows a saved one without it.
-
-```
-rustup target add wasm32-unknown-unknown
-npm ci
-npm run build
-```
-
-The same physics runs from the command line.
-
-```
-cargo run --release -p boom-cli -- route 39.86,-104.67 40.64,-73.78 --alt 45000
-```
-
-Run the tests with `cargo test --release`, then `cargo build --release` and `npm test`, which compares the finished page with the command line.
-
-## The national planner
-
-`web` holds a second page that covers the lower 48 states. It plans flights between any two of 430 airports with up to four places to fly over on the way. Each flight is estimated from takeoff to landing for Concorde, Boom Overture, NASA's X-59, a NASA study airliner or an aircraft with your own figures. It climbs below the speed of sound, speeds up in level flight where a quiet limit exists and slows down before the descent. The page also colours the whole map by the fastest quiet speed, compares departures and altitudes, and exports the route as CSV or JSON. Its weather comes straight from NOAA's GFS model, and all the physics runs in the reader's browser, so hosting it only takes a place to put files.
+The site plans flights between any two of 430 airports in the lower 48 states, with up to four places to fly over on the way. Each flight is estimated from takeoff to landing for Concorde, Boom Overture, NASA's X-59, a NASA study airliner or an aircraft with your own figures. It climbs below the speed of sound, speeds up in level flight where a quiet limit exists and slows down before the descent. The site also colours the whole map by the fastest quiet speed, compares departures and altitudes, and exports the route as CSV or JSON. "Studies and checks" has the balloon study and the comparisons with NASA's flights and with balloons. Its weather comes straight from NOAA's GFS model, and all the physics runs in the reader's browser, so hosting it only takes a place to put files.
 
 Build it, fetch a forecast (about 22 MB for 49 hours) and open it at http://localhost:8790.
 
 ```
+rustup target add wasm32-unknown-unknown
+npm ci
 npm run web
 cargo run --release -p boom-ingest -- dist/web/forecast
 npm run serve
@@ -59,16 +43,24 @@ npm run serve
 
 `node tools/web.mjs --saved <forecast folder>` makes a single file with the forecast inside, for showing it privately.
 
+The same physics runs from the command line, for level cruise on one route.
+
+```
+cargo run --release -p boom-cli -- route 39.86,-104.67 40.64,-73.78 --alt 45000
+```
+
+Run the tests with `cargo test --release`, then `cargo build --release` and `npm test`, which compares the finished site with the native program.
+
 Nothing here is online. Putting it online takes a Cloudflare account, its token and account number saved as repository secrets, a repository variable `PUBLISH` set to `yes`, a web address switched on in `wrangler.jsonc`, and a run of the "publish" workflow. The timer that would refresh the forecast four times a day is commented out in `.github/workflows/publish.yml`.
 
 ## What it leaves out
 
-The route page keeps the jet straight and level. The national planner adds an estimated climb and descent, flown below the speed of sound. Descending lowers the limit, and speeding up or turning above it can focus a boom onto the ground. Turbulence is ignored. Below the turning height a faint rumble can still arrive, and the page does not predict how loud it is, so "quiet" here does not show that a flight meets the FAA's proposed limit. The pressures are for a jet shaped like Concorde, and a jet built to be quiet would do better. The full list is in [ASSUMPTIONS.md](ASSUMPTIONS.md) and [OPEN_ISSUES.md](OPEN_ISSUES.md). This is a student project and is not for flight planning.
+The command line keeps the jet straight and level. The site adds an estimated climb and descent, flown below the speed of sound. Descending lowers the limit, and speeding up or turning above it can focus a boom onto the ground. Turbulence is ignored. Below the turning height a faint rumble can still arrive, and the page does not predict how loud it is, so "quiet" here does not show that a flight meets the FAA's proposed limit. The pressures are for a jet shaped like Concorde, and a jet built to be quiet would do better. The full list is in [ASSUMPTIONS.md](ASSUMPTIONS.md) and [OPEN_ISSUES.md](OPEN_ISSUES.md). This is a student project and is not for flight planning.
 
 ## Layout
 
-`crates/core` has the physics, `crates/data` reads forecasts and balloon files, `crates/cli` is the command line, `crates/web` puts the same code in the page, `site` is the page itself, `crates/ingest` fetches NOAA forecasts, and `web` is the national planner. [DECISIONS.md](DECISIONS.md) and [REVIEWS.md](REVIEWS.md) record what was chosen and checked.
+`crates/core` has the physics, `crates/data` reads forecasts and balloon files, `crates/cli` is the command line, `crates/web` puts the same code in the browser, `crates/ingest` fetches NOAA forecasts, and `web` is the site. [DECISIONS.md](DECISIONS.md) and [REVIEWS.md](REVIEWS.md) record what was chosen and checked.
 
 ## Credits
 
-Built by Brewster Smyers with AI assistance (Claude) on the code, research and writing. Weather is from Open-Meteo (CC BY 4.0) and NOAA. Terrain in the national planner is from USGS GMTED2010. Outlines and places are from us-atlas, Natural Earth and OurAirports. The typeface is B612.
+Built by Brewster Smyers with AI assistance (Claude) on the code, research and writing. Weather on the site is from NOAA. The command line uses Open-Meteo (CC BY 4.0). Terrain on the site is from USGS GMTED2010. Outlines and places are from us-atlas, Natural Earth and OurAirports. The typeface is B612.

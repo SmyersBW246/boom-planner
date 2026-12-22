@@ -20,3 +20,6 @@ When NASA's PCBoom arrives, run the F-18 case and a few routes against it. Nothi
 - Whole flights added to the national planner on the `full-flight` branch: takeoff, climb, speeding up, descent and landing, four aircraft or your own figures, up to four places to fly over and 26 ready-made routes. Bugs fixed on the way: flown speed up to 0.012 Mach over the limit when the air got colder within a step or the forecast hour changed, 254 knots just under 10,000 ft on the way down, and airport heights taken from nearby peaks.
 - `full-flight` merged into main. The national planner now takes the forecast allowance off by hours into the forecast instead of one fixed figure. All Rust tests and both page checks pass.
 - Independent review of the joined product. No quiet limit was exceeded on about 5,300 random flights. Fixed wording that credited the forecast allowance to six years of data when it was set on April to December 2026, and added a check by season. January to March came out at 93%.
+
+## 2026-12-22
+- One site, on the `one-site` branch. The balloon study, the NASA comparison and the forecast error chart moved into the national planner as "Studies and checks", and the older page and its build were removed. Checked in a browser at desktop and phone widths with no errors.

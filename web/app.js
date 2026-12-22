@@ -3,11 +3,12 @@ import { saved } from 'source';
 import { BUILT, MARGIN } from 'data';
 import { Engine } from './engine.js';
 import { airport, airports, cityNear, find, placeWords, readyRoutes } from './places.js';
-import { $, down, mach, int, article, feet, date, pct, span, compass, sun, POINTS } from '../site/util.js';
-import * as sky from '../site/sky.js';
+import { $, down, mach, int, article, feet, date, pct, span, compass, sun, POINTS } from './util.js';
+import * as sky from './sky.js';
 import * as chart from './charts.js';
 import * as map from './map.js';
 import * as planes from './aircraft.js';
+import * as evidence from './evidence.js';
 
 const NMI = 1.852, STEP = 100;            // STEP: metres of height between samples for the slow questions
 const ALTITUDES = [60e3, 55e3, 50e3, 45e3, 40e3, 35e3];
@@ -440,11 +441,12 @@ $('print').onclick = () => print();
 
 // The address holds the plan, so a link brings it back.
 let planHash = '#plan';
+const OTHERS = { '#methods': 'Methods and limits', '#evidence': 'Studies and checks' };
 function remember() {
   const q = new URLSearchParams({ route: shown.stops.map(a => a.code).join('-'), leave: iso(engine.times[shown.dep]), alt: shown.alt, wave: shown.wave, craft: planes.toLink(shown.craft) });
   planHash = `#${q}`.replaceAll('%3A', ':').replaceAll('%2C', ',');
-  document.querySelectorAll('a[href^="#"]:not([href="#methods"])').forEach(a => { if (a.dataset.page || a.className === 'name') a.href = planHash; });
-  if (location.hash !== '#methods') try { history.replaceState(null, '', planHash); } catch { /* not allowed in some viewers */ }
+  document.querySelectorAll('[data-page=plan], a.name').forEach(a => { a.href = planHash; });
+  if (!OTHERS[location.hash]) try { history.replaceState(null, '', planHash); } catch { /* not allowed in some viewers */ }
 }
 /** Takes a plan from the address. Says so when its time is gone. */
 function recall() {
@@ -470,17 +472,17 @@ function recall() {
   return note;
 }
 function page() {
-  const methods = location.hash === '#methods';
-  $('plan').hidden = methods;
-  $('methods').hidden = !methods;
-  document.title = methods ? 'Methods and limits, Boom planner' : 'Boom planner';
-  document.querySelectorAll('[data-page]').forEach(a => { if ((a.dataset.page === 'methods') === methods) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  if (!methods && spot) redraw();
+  const other = OTHERS[location.hash], now = other ? location.hash.slice(1) : 'plan';
+  for (const id of ['plan', 'methods', 'evidence']) $(id).hidden = id !== now;
+  document.title = other ? `${other}, Boom planner` : 'Boom planner';
+  document.querySelectorAll('[data-page]').forEach(a => { if (a.dataset.page === now) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  if (now === 'evidence') evidence.show();
+  if (now === 'plan' && spot) redraw();
 }
 addEventListener('hashchange', () => {
   page();
   scrollTo(0, 0);
-  if (location.hash === '#methods' || location.hash === planHash || !engine.times) return;
+  if (OTHERS[location.hash] || location.hash === planHash || !engine.times) return;
   if (location.hash === '#plan') return remember();
   const note = recall();
   writeStops();
@@ -532,7 +534,9 @@ $('compare-go').onclick = () => { if (path) compare(); };
 function redraw() { if (s.i < 0) return; drawTrip(); drawWhy(); tryMach().catch(fail); }
 let wide = innerWidth;
 addEventListener('resize', () => {
-  if (innerWidth === wide || !spot || $('plan').hidden) return;
+  if (innerWidth === wide) return;
+  if (!$('evidence').hidden) { wide = innerWidth; later(evidence.show); }
+  if (!spot || $('plan').hidden) return;
   wide = innerWidth;
   later(redraw);
 });

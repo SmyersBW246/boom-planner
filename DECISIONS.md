@@ -27,3 +27,4 @@
 | 2026-12-21 | Time saved is takeoff to landing against an airliner at Mach 0.85 and 37,000 ft | A cruise-only comparison at the same altitude left out the climb and flattered both |
 | 2026-12-21 | Aircraft with published figures only, and every assumed number is marked | A reader can check or change each one |
 | 2026-12-21 | No boom pressure for climbing, speeding up or descending | The pressure method covers steady flight, and focusing is not worked out |
+| 2026-12-22 | One site. The older single-route page is gone, and its three studies are now "Studies and checks" in the national planner | Two pages with different weather and rules could give two answers for one flight. The command line still runs the single-route method |

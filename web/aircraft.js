@@ -1,6 +1,6 @@
 // The aircraft a flight can use: four with published figures, and one with your own.
 import { AIRCRAFT } from 'data';
-import { $, int } from '../site/util.js';
+import { $, int } from './util.js';
 
 /** Every figure that can be changed: name, words, smallest, largest, step. */
 export const FIGURES = [

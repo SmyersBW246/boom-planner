@@ -1,8 +1,8 @@
-// Makes site/data/map.json: state outlines, cities and airports.
+// Makes web/data/map.json: state outlines, cities and airports.
 // Usage: node tools/map.mjs places.geojson airports.csv
 import fs from 'node:fs';
 import { mesh } from 'topojson-client';
-import { project } from '../site/project.js';
+import { project } from '../web/project.js';
 
 const [places, airports] = process.argv.slice(2);
 const us = JSON.parse(fs.readFileSync('node_modules/us-atlas/states-albers-10m.json'));
@@ -33,5 +33,5 @@ const ports = Object.entries(want).map(([code, name]) => {
   const r = rows.find(r => r[col.iata_code] === code && r[col.iso_country] === 'US');
   return [code, name, +(+r[col.latitude_deg]).toFixed(4), +(+r[col.longitude_deg]).toFixed(4)];
 });
-fs.writeFileSync('site/data/map.json', JSON.stringify({ outline, borders, cities, ports }));
+fs.writeFileSync('web/data/map.json', JSON.stringify({ outline, borders, cities, ports }));
 console.log(outline.length, borders.length, cities.length, ports.map(p => p.join(' ')).join('\n'));

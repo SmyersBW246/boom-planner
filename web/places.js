@@ -1,5 +1,5 @@
 // Airports and cities: what someone typed, and what lies under the route.
-import { distance, int } from '../site/util.js';
+import { distance, int } from './util.js';
 import { MAP, AIRPORTS, ROUTES } from 'data';
 
 export const airports = AIRPORTS.map(([code, name, city, state, lat, lon, feet]) => ({ code, name, city, state, lat, lon, feet, label: `${city}, ${state} (${code})` }));

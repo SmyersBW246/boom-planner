@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { build } from 'esbuild';
-import { project } from '../site/project.js';
+import { project } from '../web/project.js';
 import { unproject } from '../web/unproject.js';
 import { wrap } from '../web/wasm.js';
 
@@ -65,7 +65,7 @@ const bundle = async (entry, data) => {
   } }] });
   return import('data:text/javascript;base64,' + Buffer.from(r.outputFiles[0].text).toString('base64'));
 };
-const MAP = json('site/data/map.json');
+const MAP = json('web/data/map.json');
 const ROUTES = json('web/data/routes.json');
 const places = await bundle('web/places.js', { MAP, AIRPORTS: airports, ROUTES });
 assert.equal(new Set(airports.map(a => a[0])).size, airports.length);
@@ -104,5 +104,15 @@ for (const [, file] of page.matchAll(/<(?:script|link)[^>]*(?:src|href)="([^"]+)
 }
 assert.ok(!page.includes('<!--'), 'a slot in the page was left empty');
 assert.match(page, /Not for operational flight planning/);
+
+// 5. Every link inside the page leads somewhere, and the studies page has a
+// place for each thing its script fills in.
+const ids = new Set([...page.matchAll(/ id="([^"]+)"/g)].map(m => m[1]));
+for (const [, id] of page.matchAll(/ href="#([^"=]+)"/g)) assert.ok(ids.has(id), `#${id} leads nowhere`);
+const studies = fs.readFileSync('web/evidence.js', 'utf8');
+const filled = [...studies.matchAll(/(?:\$|put|width)\('([^']+)'/g)].map(m => m[1]);
+assert.ok(filled.length > 8);
+for (const id of filled) assert.ok(ids.has(id), `studies page has no ${id}`);
+assert.ok(!/ style="/.test(page), 'the hosted page blocks inline styles');
 assert.match(fs.readFileSync(`${out}/_headers`, 'utf8'), /default-src 'none'/);
 console.log(`national planner: ${questions.length} answers match the native program, ${airports.length} airports, map and files fine`);

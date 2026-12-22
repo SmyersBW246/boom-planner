@@ -1,5 +1,5 @@
 // The charts about a route and one point on it.
-import { $, down, mach, int, compass, span, FT } from '../site/util.js';
+import { $, down, mach, int, compass, span, FT } from './util.js';
 import { put, line, scale, ticks, text, rule, width, closest } from './svg.js';
 
 const NMI = 1.852;

@@ -64,3 +64,13 @@ A separate reviewer, which had not worked on the code, read the flight code and 
 | A slow aircraft could run out of forecast | The latest departure now depends on the aircraft's speed, and the page says when a departure was moved |
 
 After the fixes, 1,053 flights were checked, which is 27 routes with every aircraft at up to four altitudes and three departure hours. Speeds were compared with the limit wherever the step and the route points on both sides fell in the same forecast hour. The old code went over by more than 0.001 Mach on 2 flights and the new code on none. Steps where the forecast hour changes between two points were left out, since the limit itself changes there.
+
+## One site, 2026-12-22
+
+Checked by me, with no outside reviewer yet. The studies page was opened from a direct link and from the menu at desktop and phone widths, with no console errors and nothing wider than the screen. The station picker, the tables and the three menu links worked. All Rust tests pass and the site still gives the same answers as the native program. A new test fails if a link inside the page leads nowhere or the studies script fills in a place that does not exist.
+
+| Found | Fixed |
+|---|---|
+| Changing the plan would have rewritten the menu link to the new page | Only the planner links are rewritten |
+| The station count in the forecast check was typed in by hand | It is read from the results |
+| A direct link opened slightly below the top of the page, and a chart label sat on a bar | Both moved |

@@ -1,6 +1,6 @@
 // Small helpers for charts drawn as SVG. No inline styles, so the page can
 // keep a strict content security policy.
-import { $ } from '../site/util.js';
+import { $ } from './util.js';
 
 const tip = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'tip', hidden: true }));
 function say(e, words) {

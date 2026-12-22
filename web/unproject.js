@@ -1,5 +1,5 @@
-// Undoes site/project.js, giving latitude and longitude for a place on the map.
-import { project } from '../site/project.js';
+// Undoes web/project.js, giving latitude and longitude for a place on the map.
+import { project } from './project.js';
 
 const R = Math.PI / 180, s0 = Math.sin(29.5 * R), n = (s0 + Math.sin(45.5 * R)) / 2, c = 1 + s0 * (2 * n - s0);
 const [x0, y0] = project(38.7, -96.6), apex = Math.sqrt(c - 2 * n * Math.sin(38.7 * R)) / n;

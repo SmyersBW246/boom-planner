@@ -1,6 +1,6 @@
 // The national map: limits as coloured bands, the route on top.
-import { $, int, mach, down } from '../site/util.js';
-import { project } from '../site/project.js';
+import { $, int, mach, down } from './util.js';
+import { project } from './project.js';
 import { unproject } from './unproject.js';
 import { MAP } from 'data';
 import { put, line, text, closest } from './svg.js';
