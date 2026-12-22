@@ -16,6 +16,7 @@
 
 use crate::boom::{Aircraft, GRAZING_DEG, REFLECTION};
 use crate::cutoff::unit;
+use crate::route::EARTH_R;
 use crate::{sound_speed, Profile, GAMMA, R_AIR};
 
 /// Strength is averaged over a strip this wide, m. Ray theory gives endless
@@ -23,7 +24,7 @@ use crate::{sound_speed, Profile, GAMMA, R_AIR};
 /// one near 10 km.
 pub const STRIP: f64 = 10_000.0;
 /// Angle between neighbouring rays, degrees.
-pub const FAN: f64 = 0.5;
+pub const FAN: f64 = 0.25;
 /// Time step, s.
 pub const STEP: f64 = 3.0;
 /// Rays are dropped after this long, s.
@@ -64,6 +65,12 @@ impl Block {
     /// north)`. None when a column is missing. The block ends at the lowest
     /// top of its columns.
     pub fn new(half: f64, n: usize, column: impl Fn(f64, f64) -> Option<Profile>) -> Option<Self> {
+        Self::around(half, n, EARTH_R, column)
+    }
+
+    /// The same over a planet of another radius. An endless one is flat, as
+    /// in the layered theory this is checked against.
+    pub fn around(half: f64, n: usize, radius: f64, column: impl Fn(f64, f64) -> Option<Profile>) -> Option<Self> {
         let at = |i: usize| -half + 2.0 * half * i as f64 / (n - 1) as f64;
         let mut columns = Vec::with_capacity(n * n);
         for j in 0..n {
@@ -76,8 +83,12 @@ impl Block {
         let mut air = Vec::with_capacity(n * n * layers);
         for c in &columns {
             for k in 0..layers {
-                let l = c.at(k as f64 * Self::DZ);
-                air.push([sound_speed(l.t), l.east, l.north]);
+                let z = k as f64 * Self::DZ;
+                let l = c.at(z);
+                // Distances are measured along the ground, and the same angle
+                // around the Earth is longer higher up.
+                let round = 1.0 / (1.0 + z / radius);
+                air.push([sound_speed(l.t) * round, l.east * round, l.north * round]);
             }
         }
         let middle = &columns[n / 2 * n + n / 2];

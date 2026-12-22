@@ -9,7 +9,7 @@ use boom_core::{Buffer, Column, Profile};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
-use crate::grid::{self, Hour, Terrain};
+use crate::grid::{self, Hour, Terrain, Upper};
 use crate::session::{num, planned, pair, path, settings, Point, Res, Session};
 
 /// Longest distance between points on a route, m.
@@ -18,24 +18,31 @@ pub(crate) const MISSING: &str = "need this forecast hour";
 
 #[derive(Default)]
 pub struct Planner {
-    terrain: Option<Terrain>,
+    pub(crate) terrain: Option<Terrain>,
+    /// The air above 20 km, downloaded only when a question needs it.
+    pub(crate) upper: Option<Upper>,
     /// Hours loaded, by position in the forecast's list of hours.
-    hours: BTreeMap<usize, Hour>,
+    pub(crate) hours: BTreeMap<usize, Hour>,
     /// How many hours the forecast has, and when the first one is.
     count: usize,
     first: i64,
     /// The chosen places, and the route through them.
     stops: Vec<(f64, f64)>,
-    route: Option<Session>,
+    pub(crate) route: Option<Session>,
 }
 
 impl Planner {
     pub const fn new() -> Self {
-        Self { terrain: None, hours: BTreeMap::new(), count: 0, first: 0, stops: Vec::new(), route: None }
+        Self { terrain: None, upper: None, hours: BTreeMap::new(), count: 0, first: 0, stops: Vec::new(), route: None }
     }
 
     pub fn add_terrain(&mut self, b: &[u8]) -> Res<()> {
         self.terrain = Some(Terrain::decode(b)?);
+        Ok(())
+    }
+
+    pub fn add_upper(&mut self, b: &[u8]) -> Res<()> {
+        self.upper = Some(Upper::decode(b)?);
         Ok(())
     }
 
@@ -79,6 +86,7 @@ impl Planner {
                     return Err("bad number of hours".into());
                 }
                 self.hours.clear();
+                self.upper = None;
                 self.route = None;
                 self.stops.clear();
                 Ok(json!({}))
@@ -87,6 +95,7 @@ impl Planner {
             Some("field") => self.field(q),
             Some("compare") => self.compare(q),
             Some("bend") => needs(self.bend(q)),
+            Some("beyond") => needs(self.beyond(q)),
             _ => self.ask(q),
         }
     }

@@ -2,7 +2,7 @@
 //! Pierce, FAA-AEE-80-22, figures A-6 and A-7) and against `boom`.
 
 use boom_core::boom::{Aircraft, Ground, Path};
-use boom_core::secondary::{landings, landings_with, Block, Kind, Landing};
+use boom_core::secondary::{landings, landings_with, Block, Kind, Landing, FAN, STEP};
 use boom_core::{Level, Profile, GAMMA, R_AIR};
 
 const CONCORDE: Aircraft = Aircraft { length: 61.66, weight: 1.45e6 };
@@ -39,29 +39,18 @@ fn boston() -> Profile {
 }
 
 fn even(p: &Profile) -> Block {
-    Block::new(700_000.0, 3, |_, _| Some(p.clone())).unwrap()
-}
-
-fn show(l: &[Landing]) {
-    for l in l.iter().step_by(4) {
-        println!(
-            "{:?} phi {:6.1} range {:4.0} km side {:5.0} time {:5.0} angle {:4.1} peak {:5.0} psf {:.3} s {:.2}",
-            l.kind, l.phi, l.east.hypot(l.north) / 1e3, l.east / 1e3, l.time, l.angle, l.peak, l.pressure / 47.88, l.duration
-        );
-    }
+    Block::around(700_000.0, 3, f64::INFINITY, |_, _| Some(p.clone())).unwrap()
 }
 
 #[test]
 fn matches_the_1979_ray() {
     let all = landings(&even(&boston()), 15_934.44, 251.7, 1.37, CONCORDE);
-    show(&all);
     let bearing = |l: &Landing| l.east.atan2(l.north).to_degrees().rem_euclid(360.0);
     let ray = all
         .iter()
         .filter(|l| l.kind == Kind::Indirect)
         .min_by(|a, b| (bearing(a) - 281.73).abs().total_cmp(&(bearing(b) - 281.73).abs()))
         .unwrap();
-    println!("{:.1} {:.1} {:.0} {:.0}", bearing(ray), ray.time, ray.east.hypot(ray.north), ray.peak);
     assert!((ray.time / 935.6 - 1.0).abs() < 0.03, "{}", ray.time);
     assert!((ray.east.hypot(ray.north) / 279_089.0 - 1.0).abs() < 0.04);
     assert!((ray.peak / 42_802.0 - 1.0).abs() < 0.03, "{}", ray.peak);
@@ -83,18 +72,24 @@ fn primary_boom_agrees_with_the_layered_model() {
     assert!(checked > 100);
 }
 
+/// The 1979 weather with the real Earth's curve, which sends sound a little
+/// further, and with four times as many rays and half the step.
 #[test]
 fn finer_steps_change_little() {
-    let b = even(&boston());
-    let mean = |fan: f64, dt: f64, k: Kind| {
-        let v: Vec<f64> = landings_with(&b, 15_934.44, 251.7, 1.37, CONCORDE, fan, dt)
-            .iter().filter(|l| l.kind == k).map(|l| l.pressure).collect();
-        println!("{fan} {dt} {k:?} {} {:.3}", v.len(), v.iter().sum::<f64>() / v.len() as f64 / 47.88);
-        v.iter().sum::<f64>() / v.len() as f64
-    };
-    for k in [Kind::Direct, Kind::Indirect] {
-        let (used, fine) = (mean(0.5, 3.0, k), mean(0.125, 1.0, k));
-        assert!((used / fine - 1.0).abs() < 0.25, "{k:?} {used} {fine}");
+    let p = boston();
+    for block in [even(&p), Block::new(700_000.0, 3, |_, _| Some(p.clone())).unwrap()] {
+        for k in [Kind::Direct, Kind::Indirect] {
+            let top = |fan: f64, dt: f64| {
+                let all = landings_with(&block, 15_934.44, 251.7, 1.37, CONCORDE, fan, dt);
+                all.iter().filter(|l| l.kind == k).map(|l| l.pressure / 47.88).fold(0.0, f64::max)
+            };
+            let (used, fine) = (top(FAN, STEP), top(FAN / 4.0, STEP / 2.0));
+            println!("{k:?} {used:.3} {fine:.3} coarse {:.3}", top(2.0*FAN, 2.0*STEP));
+            assert!((used / fine - 1.0).abs() < 0.25, "{k:?} {used} {fine}");
+            // Measured in 1979, from the jump up to the jump down: monthly
+            // largest 0.35 to 0.69 psf, so half that for one jump.
+            assert!((0.1..0.6).contains(&used), "{used}");
+        }
     }
 }
 
