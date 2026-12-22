@@ -8,5 +8,9 @@
 | Earlier year-long study: mean cutoff Mach 1.111 and 1.115, mean saving 38 min | Liebhardt, Linke and Knaack, DLR, https://elib.dlr.de/143260/ | Opened |
 | Balloon soundings and file format | NOAA IGRA v2.2, https://www.ncei.noaa.gov/products/weather-balloon/integrated-global-radiosonde-archive | Data and format file opened; product page not read |
 | Forecasts and terrain | Open-Meteo, https://open-meteo.com (CC BY 4.0) | API used and replies checked |
+| State outlines | us-atlas (US Census Bureau shapes), https://github.com/topojson/us-atlas | Data used |
+| City names and populations | Natural Earth populated places, https://www.naturalearthdata.com | Data used |
+| Airport positions | OurAirports, https://ourairports.com/data/ | Data used |
+| Typeface | B612, https://github.com/polarsys/b612 | Used through Fontsource |
 
 Earlier work exists, so this project does not claim to be first.

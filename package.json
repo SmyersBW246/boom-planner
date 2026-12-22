@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node tools/build.mjs",
+    "build": "cargo build --release -p boom-web --target wasm32-unknown-unknown && node tools/build.mjs",
     "map": "node tools/map.mjs",
     "test": "node tools/test.mjs"
   },
