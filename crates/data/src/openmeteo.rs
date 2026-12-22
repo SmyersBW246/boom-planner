@@ -22,13 +22,22 @@ pub struct Place {
 
 /// The `hourly=` list to request.
 pub fn variables() -> String {
+    names(LEVELS.iter().chain(&HIGH))
+}
+
+/// The `hourly=` list for the archive of single forecast runs.
+pub fn variables_archived() -> String {
+    names(ARCHIVED.iter())
+}
+
+fn names<'a>(levels: impl Iterator<Item = &'a u32>) -> String {
     let mut v = vec![
         "temperature_2m".to_string(),
         "surface_pressure".into(),
         "wind_speed_10m".into(),
         "wind_direction_10m".into(),
     ];
-    for p in LEVELS.iter().chain(&HIGH) {
+    for p in levels {
         for n in ["temperature", "wind_speed", "wind_direction", "geopotential_height"] {
             v.push(format!("{n}_{p}hPa"));
         }
@@ -36,19 +45,31 @@ pub fn variables() -> String {
     v.join(",")
 }
 
+/// Levels kept in Open-Meteo's archive of single forecast runs.
+pub const ARCHIVED: [u32; 13] = [1000, 925, 850, 700, 600, 500, 400, 300, 250, 200, 150, 100, 50];
+
 /// Parses one place or a list of places.
 pub fn parse(text: &str) -> Result<Vec<Place>, String> {
+    parse_levels(text, &LEVELS, &HIGH)
+}
+
+/// Same, using only the archived levels, for studies of past forecasts.
+pub fn parse_archived(text: &str) -> Result<Vec<Place>, String> {
+    parse_levels(text, &ARCHIVED[..12], &ARCHIVED[12..])
+}
+
+fn parse_levels(text: &str, need: &[u32], extra: &[u32]) -> Result<Vec<Place>, String> {
     let v: Value = serde_json::from_str(text).map_err(|e| format!("unreadable weather data: {e}"))?;
     if let Some(r) = v.get("reason").and_then(Value::as_str) {
         return Err(format!("the weather service refused: {r}"));
     }
     match &v {
-        Value::Array(a) => a.iter().map(place).collect(),
-        _ => Ok(vec![place(&v)?]),
+        Value::Array(a) => a.iter().map(|p| place(p, need, extra)).collect(),
+        _ => Ok(vec![place(&v, need, extra)?]),
     }
 }
 
-fn place(v: &Value) -> Result<Place, String> {
+fn place(v: &Value, need: &[u32], extra: &[u32]) -> Result<Place, String> {
     let num = |k: &str| v[k].as_f64().ok_or(format!("weather data has no {k}"));
     let (lat, lon, elevation) = (num("latitude")?, num("longitude")?, num("elevation")?);
     let h = &v["hourly"];
@@ -61,11 +82,11 @@ fn place(v: &Value) -> Result<Place, String> {
         .iter()
         .map(|t| t.as_str().unwrap_or("").to_string())
         .collect();
-    let hours = (0..times.len()).map(|i| hour(h, i, elevation)).collect();
+    let hours = (0..times.len()).map(|i| hour(h, i, elevation, need, extra)).collect();
     Ok(Place { lat, lon, elevation, times, hours })
 }
 
-fn hour(h: &Value, i: usize, elevation: f64) -> Result<Profile, String> {
+fn hour(h: &Value, i: usize, elevation: f64, need: &[u32], extra: &[u32]) -> Result<Profile, String> {
     let get = |k: String| h[k.as_str()][i].as_f64();
     let level = |z: Option<f64>, p: Option<f64>, t: Option<f64>, s: Option<f64>, d: Option<f64>| {
         let (east, north) = wind_components(s?, d?);
@@ -81,7 +102,7 @@ fn hour(h: &Value, i: usize, elevation: f64) -> Result<Profile, String> {
     .ok_or("no surface weather for this hour")?;
     let mut ls = vec![surface];
     let mut missing = 0;
-    for p in LEVELS.iter().chain(&HIGH) {
+    for p in need.iter().chain(extra) {
         let l = level(
             get(format!("geopotential_height_{p}hPa")),
             Some(*p as f64),

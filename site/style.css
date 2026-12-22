@@ -46,6 +46,7 @@ input[type=range]::-moz-range-thumb { width: 17px; height: 17px; border-radius: 
 #sky-labels span { position: absolute; left: 0; top: 0; font-size: .8rem; white-space: nowrap; text-shadow: 0 1px 3px rgb(5 14 45 / .75); }
 .sky figcaption { position: relative; margin-top: auto; background: #081533; padding: .9rem clamp(1rem, 2.5vw, 2rem) 1rem; display: grid; grid-template-columns: 1.2fr 1fr; gap: 1rem 2rem; align-items: center; }
 #sky-say { font-size: 1.05rem; line-height: 1.4; min-height: 2.8em; }
+#boom-say { grid-column: 1 / -1; font-size: .9rem; line-height: 1.4; min-height: 2.8em; color: #c4d2f0; }
 .try { --track: #54679b; --thumb: #fff; display: grid; grid-template-columns: 1fr auto; column-gap: 1rem; align-items: center; }
 .try label { grid-column: 1 / -1; color: #c4d2f0; }
 .try output { color: #fff; }
@@ -75,6 +76,7 @@ svg text.strong { font-weight: 700; fill: var(--ink); }
 .charts figure > div { margin-top: auto; }
 .year { background: var(--paper); max-width: none !important; }
 .year > * { max-width: 83rem; margin-inline: auto; }
+.year h3 { margin-top: 1.8rem; }
 .pick { display: block; color: var(--muted); }
 .big { font-size: clamp(1.15rem, 1rem + .7vw, 1.5rem); line-height: 1.4; margin-block: 1rem 1.2rem; }
 .dot { display: inline-block; width: .6em; height: .6em; border-radius: 50%; margin-right: .3em; }

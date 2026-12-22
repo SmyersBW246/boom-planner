@@ -83,6 +83,14 @@ function newPlace() {
   drawWhy();
 }
 
+/** What lands when the boom gets down, for an aircraft like Concorde. */
+function pressureWords(boom) {
+  if (!boom) return '';
+  const miles = Math.round((boom.right_km - boom.left_km) / 1.609344);
+  if (boom.psf == null || miles < 1) return 'It only grazes the ground here, too close to the edge to work out how strong it is.';
+  return `From an airliner like Concorde: about ${boom.psf.toFixed(1)} lb/ft² of pressure, along a strip ${miles} miles wide. The FAA proposes to allow 0.11.`;
+}
+
 function tryMach() {
   const l = spot.limit, p = route.points[s.i];
   const m = Math.min(1.5, Math.max(1.001, s.mach ?? Number(down(l.buffered ?? 1))));
@@ -101,6 +109,7 @@ function tryMach() {
       : `Too close. The boom turns back only ${up} ft up. A small change in the wind could bring it down.`;
   }
   $('sky-say').textContent = words;
+  $('boom-say').textContent = pressureWords(ray.boom);
   $('mach').setAttribute('aria-valuetext', `${$('mach-out').value}. ${words}`);
   sky.show({
     ray, title: `Cruising at ${int(s.alt)} ft`, groundM: spot.ground_m, cruiseM: spot.cruise_m, safeM: l.safe_m,
@@ -154,10 +163,13 @@ function drawWhy() {
 function drawYear() {
   const id = $('station').value;
   const st = id === 'all' ? YEAR.corridor : YEAR.stations.find(x => x.id == id);
-  const good = d => pct(st[d].shares.find(x => x.mach === 1.1).share);
+  const good = d => { const g = st[d].shares.find(x => x.mach === 1.1); return `<b>${pct(g.share)}</b> of the time (${pct(g.low)} to ${pct(g.high)})`; };
   const who = id === 'all' ? 'Along the whole way from Nebraska to New York' : `Over ${st.name}`;
-  $('year-say').innerHTML = `${who}, <i class="dot e"></i>eastbound flights could do Mach 1.10 or faster <b>${good('east')}</b> of the time and <i class="dot w"></i>westbound flights <b>${good('west')}</b>.${id === 'all' ? ` This takes the worst of five balloon stations each time, for the ${st.east.n} times all five reported.` : ` From ${int(st.east.n)} balloon flights.`}`;
+  $('year-say').innerHTML = `${who}, <i class="dot e"></i>eastbound flights could do Mach 1.10 or faster ${good('east')} and <i class="dot w"></i>westbound flights ${good('west')}.`;
+  const gaps = st.east.years.filter(y => !y.full).map(y => y.year);
+  $('year-from').textContent = `${id === 'all' ? `This takes the worst of five balloon stations each time, for the ${int(st.east.n)} times all five reported.` : `From ${int(st.east.n)} balloon flights.`} The numbers in brackets are the 95% range for the long-run share, based on how much one year differs from the next.${gaps.length ? ` Hollow dots mark years with few or no balloons in some months: ${gaps.join(', ')}.` : ''}`;
   chart.year(st);
+  chart.eachYear(st);
 }
 
 function status(extra) {

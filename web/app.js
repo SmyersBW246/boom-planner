@@ -188,13 +188,13 @@ async function newPoint() {
   const l = spot.limit, when = +date(route.depart) + p.minutes * 6e4;
   $('point-title').textContent = `${placeWords(place, p)} at ${utcTime(when)} UTC`;
   if (l.buffered > 1) {
-    $('point-limit').textContent = `The quiet limit is ${mach(l.buffered)}`;
+    $('point-limit').textContent = `The quiet limit is ${fine(l.buffered)}`;
     const kt = Math.floor(l.buffered * 100 + 1e-6) / 100 * l.sound_speed_kt - l.headwind_kt, w = Math.abs(l.headwind_kt);
     $('point-wind').textContent = `That is ${int(kt)} knots over the ground. ` + (w < 5 ? 'There is almost no wind along the path.'
       : l.headwind_kt < 0 ? `${article(w)} ${int(w)} knot tailwind already carries the aircraft, which leaves less room to go faster.`
         : `${article(w)} ${int(w)} knot headwind slows it over the ground, which allows a higher Mach number.`);
-    const hold = l.buffered - MISS;
-    $('point-care').textContent = `Short forecasts were within ${MISS.toFixed(2)} Mach of balloon measurements 95% of the time. ${hold > 1 ? `Planning for ${mach(hold)} leaves room for that.` : 'Allowing for that leaves no supersonic speed here.'} With no safety margin at all the edge is ${mach(l.offtrack)}.`;
+    const hold = l.buffered - MISS, fine = m => `Mach ${(Math.floor(m * 1000 + 1e-6) / 1000).toFixed(3)}`;
+    $('point-care').textContent = `Short forecasts were within ${MISS.toFixed(3)} Mach of balloon measurements 95% of the time. ${hold > 1 ? `Planning for ${fine(hold)} leaves room for that.` : 'Allowing for that leaves no supersonic speed here.'} With no safety margin above the ground at all, the edge is ${fine(l.offtrack)}.`;
   } else {
     $('point-limit').textContent = 'No supersonic speed is quiet here';
     $('point-wind').textContent = 'Sound travels too slowly in the air below for this height and direction. Another altitude, time or direction may work.';
@@ -223,9 +223,18 @@ async function tryMach() {
       : `Too close. The boom turns back only ${up} ft up. A small change in the wind could bring it down.`;
   }
   $('sky-say').textContent = words;
+  $('boom-say').textContent = pressureWords(ray.boom);
   $('mach').setAttribute('aria-valuetext', `${$('mach-out').value}. ${words}`);
   sky.show({ ray, title: `Cruising at ${int(s.alt)} ft`, groundM: spot.ground_m, cruiseM: spot.cruise_m, safeM: l.safe_m, city: place?.over, sunHeight: sun(+date(spot.time), p.lat, p.lon) });
   chart.column(spot, ray.ground_speed_kt);
+}
+
+/** What lands when the boom gets down, for an aircraft like Concorde. */
+function pressureWords(boom) {
+  if (!boom) return '';
+  const miles = Math.round((boom.right_km - boom.left_km) / 1.609344);
+  if (boom.psf == null || miles < 1) return 'It only grazes the ground, too close to the edge to work out how strong it is.';
+  return `From an airliner like Concorde that is about ${boom.psf.toFixed(1)} lb/ft² of pressure at its strongest, along a strip ${miles} miles wide. The FAA proposes to allow 0.11.`;
 }
 
 function drawWhy() {
@@ -428,7 +437,7 @@ addEventListener('resize', () => {
   later(redraw);
 });
 
-$('trust-say').textContent = `The physics was checked against NASA flight tests and balloon measurements. Weather forecasts miss, and a flight a day or two away can miss by more than the ${MISS.toFixed(2)} Mach seen in checks of short forecasts.`;
+$('trust-say').textContent = `The physics was checked against NASA flight tests and balloon measurements. Weather forecasts miss, and a flight a day or two away can miss by more than the ${MISS.toFixed(3)} Mach seen in checks of short forecasts.`;
 map.drawLegend('Fastest quiet Mach number');
 writeStops();
 page();

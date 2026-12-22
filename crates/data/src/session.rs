@@ -1,5 +1,6 @@
 //! One route with its weather, and the questions the app and the command line
 //! both ask about it. They share this code, so their numbers cannot differ.
+use boom_core::boom::{Aircraft, Path};
 use boom_core::route::{along, course, distance, wind_triangle};
 use boom_core::{rays, sound_speed, Buffer, Column, Limit, Profile, FT, KT};
 use serde_json::{json, Value};
@@ -21,6 +22,11 @@ pub(crate) struct Point {
     pub(crate) ground: f64,
     pub(crate) hours: Vec<Result<Profile, String>>,
 }
+
+/// The aircraft behind every pressure shown: Concorde, partway through its fuel.
+const CRAFT: Aircraft = Aircraft { length: 61.7, weight: 1.4e6 };
+/// One pound per square foot, Pa.
+const PSF: f64 = 47.880_26;
 
 pub(crate) type Res<T> = Result<T, String>;
 
@@ -252,7 +258,16 @@ impl Session {
         if !(1.0..=3.0).contains(&mach) || mach <= 1.0 {
             return Err("there is no shock wave at or below Mach 1".into());
         }
-        let r = rays::trace(prof, c.ground, c.cruise, num(q, "heading")?, mach);
+        let heading = num(q, "heading")?;
+        let r = rays::trace(prof, c.ground, c.cruise, heading, mach);
+        // Null when nothing lands. `psf` and `seconds` are null when the boom
+        // only grazes the ground, where this theory gives no pressure.
+        let boom = Path::new(prof, c.ground, c.cruise).carpet(heading, mach, CRAFT).map(|b| {
+            json!({
+                "psf": b.strongest.map(|s| s.pressure / PSF), "seconds": b.strongest.map(|s| s.duration),
+                "left_km": b.left / 1000.0, "right_km": b.right / 1000.0,
+            })
+        });
         let step = (r.points.len() / 120).max(1);
         let last = r.points.len() - 1;
         let pts: Vec<Value> = r
@@ -265,6 +280,7 @@ impl Session {
         Ok(json!({
             "points": pts, "reaches_ground": r.reaches_ground, "caustic_m": r.caustic,
             "ground_speed_kt": r.ground_speed / KT, "ground_m": c.ground, "cruise_m": c.cruise,
+            "boom": boom,
         }))
     }
 }

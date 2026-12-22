@@ -43,6 +43,7 @@
         <input type="range" id="mach" min="1.001" max="1.5" step="0.001">
         <button type="button" id="mach-reset">Use the limit</button>
       </div>
+      <p id="boom-say"></p>
     </figcaption>
   </figure>
 </section>
@@ -70,10 +71,16 @@
 
 <section class="year" aria-labelledby="year-title">
   <h2 id="year-title">How often does this work?</h2>
-  <p class="lede">Weather balloons measure the real air twice a day. I ran every usable balloon flight of 2026 through the same physics at 45,000 ft. A balloon flight counts as good if you could fly Mach 1.10 or faster at that time without a boom on the ground. That line is my own choice. In still air, Mach 1.10 takes 23% less time than the Mach 0.85 of an ordinary jet.</p>
+  <p class="lede">Weather balloons measure the real air twice a day. I ran every usable midnight and noon (UTC) flight from 2016 to 2026 through the same physics at 45,000 ft. A balloon flight counts as good if you could fly Mach 1.10 or faster at that time without a boom on the ground. That line is my own choice. In still air, Mach 1.10 takes 23% less time than the Mach 0.85 of an ordinary jet.</p>
   <label class="pick">Balloon data over <select id="station"></select></label>
   <p id="year-say" class="big"></p>
+  <p id="year-from" class="quiet"></p>
+  <h3>Through the year</h3>
+  <p class="quiet">The line is the typical limit in each month. The band holds 8 in 10 balloon flights.</p>
   <div id="year"></div>
+  <h3>Year by year</h3>
+  <p class="quiet">How often Mach 1.10 or faster was quiet in each year.</p>
+  <div id="years"></div>
   <details><summary>Month by month in numbers</summary><div id="year-table" class="scroll"></div></details>
 </section>
 
@@ -90,6 +97,7 @@
   <ul>
     <li><strong>Manoeuvres.</strong> Turning, climbing or speeding up can focus a boom onto the ground even below the limit. This covers steady, level flight only.</li>
     <li><strong>What is left of the sound.</strong> Below the height where the boom turns back, a faint rumble can still reach the ground. I do not work out how loud it is, so quiet here does not mean a flight meets any legal noise limit.</li>
+    <li><strong>How strong a boom is for your aircraft.</strong> The pressures shown are for a jet shaped like Concorde weighing 143 tonnes. A jet built to be quiet would do better. My figure for Concorde itself comes out higher than the boom measured under it. Turbulence can make any single boom stronger or weaker.</li>
     <li><strong>The aircraft.</strong> No engine, fuel or drag limits. Flying just above Mach 1 burns a lot of fuel, so a limit of Mach 1.02 is quiet but not practical. Flight times cover cruise only, with no climb or descent.</li>
     <li><strong>The safety margin for a real airliner.</strong> The sound must turn back well above the ground. How far depends on the length of the aircraft's pressure wave. I use 300 ft, the longest NASA charted in 1974, because I found no measured value for an airliner.</li>
     <li><strong>Turbulence and sharp peaks.</strong> Weather is taken about every 65 miles along the route, and the ground is the highest of nine samples around each point.</li>
@@ -100,6 +108,7 @@
   <h3>Sources</h3>
   <ul class="sources">
     <li>Physics and safety margin: <a href="https://ntrs.nasa.gov/citations/19740023383">NASA CR-2417</a> (Haglund and Kane, 1974) and <a href="https://ntrs.nasa.gov/citations/20160007348">NASA's FaINT flight tests</a> (Cliatt, Hill and Haering).</li>
+    <li>Boom pressure: <a href="https://ntrs.nasa.gov/citations/19780012135">NASA TP-1122</a> (Carlson, 1978). Limit the FAA proposes: <a href="https://public-inspection.federalregister.gov/2026-13440.pdf">notice of July 2026</a>.</li>
     <li>Forecast and terrain: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0), using the NOAA GFS model.</li>
     <li>Balloons: <a href="https://www.ncei.noaa.gov/products/weather-balloon/integrated-global-radiosonde-archive">NOAA IGRA</a>. Maps: US Census via us-atlas, Natural Earth, OurAirports.</li>
     <li>Earlier year-long study with similar findings: <a href="https://elib.dlr.de/143260/">Liebhardt, Linke and Knaack, DLR</a>.</li>

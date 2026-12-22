@@ -36,9 +36,23 @@ struct Raw {
     wind: Option<(f64, f64)>,
 }
 
+/// The station's ground height: the surface height reported most often. Much of
+/// the 2022 and 2023 archive leaves it out while giving everything else.
+fn station_height(text: &str) -> Option<f64> {
+    let mut seen = std::collections::BTreeMap::<i64, usize>::new();
+    for l in text.lines().filter(|l| l.as_bytes().get(1) == Some(&b'1') && !l.starts_with('#')) {
+        if let Some(z) = int(l, 17, 21) {
+            *seen.entry(z as i64).or_default() += 1;
+        }
+    }
+    seen.into_iter().max_by_key(|x| x.1).map(|x| x.0 as f64)
+}
+
 /// Reads every sounding, checking that each covers the surface up to the
-/// pressure `p_top` (Pa).
+/// pressure `p_top` (Pa). A missing surface height is filled from the
+/// station's other soundings in `text`.
 pub fn parse(text: &str, p_top: f64) -> Vec<Sounding> {
+    let ground = station_height(text);
     let mut out = Vec::new();
     let mut lines = text.lines().peekable();
     while let Some(h) = lines.next() {
@@ -69,7 +83,7 @@ pub fn parse(text: &str, p_top: f64) -> Vec<Sounding> {
             month: n(19, 20) as u32,
             day: n(22, 23) as u32,
             hour: n(25, 26) as u32,
-            profile: build(&raws, p_top),
+            profile: build(&raws, p_top, ground),
         });
     }
     out
@@ -87,9 +101,9 @@ fn interp(xs: &[(f64, f64)], x: f64) -> f64 {
     a.1 + (b.1 - a.1) * (x - a.0) / (b.0 - a.0)
 }
 
-fn build(raws: &[Raw], p_top: f64) -> Result<Profile, Reject> {
+fn build(raws: &[Raw], p_top: f64, ground: Option<f64>) -> Result<Profile, Reject> {
     let s = raws.iter().find(|r| r.surface).ok_or(Reject::NoSurface)?;
-    let (sp, sz, st, sw) = match (s.p, s.z, s.t, s.wind) {
+    let (sp, sz, st, sw) = match (s.p, s.z.or(ground), s.t, s.wind) {
         (Some(p), Some(z), Some(t), Some(w)) => (p, z, t, w),
         _ => return Err(Reject::NoSurface),
     };

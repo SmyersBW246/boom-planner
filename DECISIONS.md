@@ -11,3 +11,6 @@
 | 2026-12-21 | Drop forecast levels at or below the ground, add the surface reading | Over Denver the service reports levels that are underground |
 | 2026-12-21 | Fly Mach 0.95 where the limit is not supersonic | Matches the DLR study's comparison speed |
 | 2026-12-21 | Nothing public until Brewster says so | His instruction |
+| 2026-12-21 | Boom pressure is worked out for Concorde only | It is the only supersonic airliner with a published shape factor and measurements to check against |
+| 2026-12-21 | Show no pressure within 2 degrees of grazing | The theory gives infinity at the cutoff, and nobody has measured that peak |
+| 2026-12-21 | Ranges on the long-run shares come from leaving out one year at a time | Weather in neighbouring weeks is related, so counting every launch as independent would make the range too narrow |

@@ -66,7 +66,7 @@
       <canvas id="rays" role="img" aria-label="Side view of the aircraft and the sound it sheds"></canvas>
       <div id="sky-labels" aria-hidden="true"></div>
       <figcaption>
-        <p id="sky-say" aria-live="polite"></p>
+        <div class="says"><p id="sky-say" aria-live="polite"></p><p id="boom-say"></p></div>
         <div class="try"><label for="mach">Try a speed</label><input type="range" id="mach" min="1.001" max="1.5" step="0.001" value="1.1"><output id="mach-out" for="mach"></output><button type="button" id="mach-reset">Back to the limit</button></div>
       </figcaption>
     </figure>
@@ -88,7 +88,7 @@
   <section class="trust" aria-labelledby="trust-title">
     <h2 id="trust-title">Before you use these numbers</h2>
     <p id="trust-say"></p>
-    <p>This covers steady, level cruise only. It does not work out how loud the remaining sound is, so it cannot show that a flight meets a noise rule. <a href="#methods">Read the methods and limits</a></p>
+    <p>This covers steady, level cruise only. Boom pressure is worked out only when a boom lands, and only for an aircraft like Concorde. The faint rumble left by a quiet flight is not worked out, so this cannot show that a flight meets a noise rule. <a href="#methods">Read the methods and limits</a></p>
   </section>
 </main>
 

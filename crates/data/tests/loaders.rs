@@ -86,6 +86,23 @@ fn rebuilt_heights_match_reported_ones() {
 }
 
 #[test]
+fn missing_ground_height_comes_from_other_flights() {
+    // Remove the surface height from the first flight only (type 21 line).
+    let mut done = false;
+    let gap: String = UPTON
+        .lines()
+        .map(|l| if !done && &l[..2] == "21" { done = true; format!("{}-9999{}\n", &l[..16], &l[21..]) } else { format!("{l}\n") })
+        .collect();
+    assert!(done);
+    let (a, b) = (igra::parse(UPTON, 14_000.0), igra::parse(&gap, 14_000.0));
+    let (a, b) = (a[0].profile.as_ref().unwrap(), b[0].profile.as_ref().unwrap());
+    assert_eq!((a.base(), b.base()), (20.0, 20.0));
+    // With no other flight to learn from, it is still refused.
+    let one = &gap[..gap.rfind("\n#").unwrap() + 1];
+    assert_eq!(igra::parse(one, 14_000.0).remove(0).profile.err(), Some(igra::Reject::NoSurface));
+}
+
+#[test]
 fn bad_soundings_are_counted_not_used() {
     let cut = |keep: &dyn Fn(&str) -> bool| -> String {
         UPTON.lines().filter(|l| l.starts_with('#') || keep(l)).map(|l| format!("{l}\n")).collect()
@@ -159,6 +176,25 @@ fn limit_matches_ray_tracing_in_real_weather() {
                 assert_eq!(r["reaches_ground"], hits, "heading {heading} Mach {}", m + d);
             }
         }
+    }
+}
+
+#[test]
+fn boom_lands_only_above_the_edge() {
+    let mut app = loaded();
+    let mut ask = |q: Value| -> Value { serde_json::from_str(&app.call(&q.to_string())).unwrap() };
+    for heading in [0, 90, 180, 270] {
+        let s = ask(json!({"op":"spot","i":0,"hour":0,"alt_ft":45000,"signal_m":91.4,"heading":heading}));
+        let edge = s["limit"]["offtrack"].as_f64().unwrap().max(1.0);
+        let mut at = |mach: f64| ask(json!({"op":"ray","i":0,"hour":0,"alt_ft":45000,"signal_m":91.4,"heading":heading,"mach":mach}))["boom"].clone();
+        if edge > 1.004 {
+            assert!(at(edge - 0.004).is_null(), "heading {heading}");
+        }
+        let b = at(edge + 0.2);
+        let (l, r) = (b["left_km"].as_f64().unwrap(), b["right_km"].as_f64().unwrap());
+        assert!(l < 0.0 && r > 0.0 && r - l < 150.0, "{b}");
+        assert!((1.0..3.5).contains(&b["psf"].as_f64().unwrap()), "{b}");
+        assert!((0.1..0.5).contains(&b["seconds"].as_f64().unwrap()), "{b}");
     }
 }
 

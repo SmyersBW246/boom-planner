@@ -1,7 +1,7 @@
 # Work log
 
 ## Next
-Nothing left to build. Waiting for Brewster's comments. Nothing goes public until he says so.
+Finish the forecast-error study (old forecasts are downloading into `data/raw/years/forecast`), put its ranges on the page, get an independent review. When NASA's PCBoom arrives, run the F-18 case and a few routes against it. Nothing goes public until Brewster says so.
 
 ## 2026-12-21
 - Plan approved. Milestones 1 to 4 and issues 1 to 10 opened (repo is private).
@@ -12,3 +12,5 @@ Nothing left to build. Waiting for Brewster's comments. Nothing goes public unti
 - Year study, NASA comparison and forecast check done; results in `results/`.
 - Page built and checked at desktop, tablet and phone sizes. README, open issues, quiz and automatic checks added.
 - Independent review done, 7 points fixed, studies run again. Details in REVIEWS.md.
+- Balloon study extended to 2016 to 2026, with a range on every share.
+- Boom pressure added and checked against NASA TP-1122's equations and worked examples and one published PCBoom result. All Rust tests pass.

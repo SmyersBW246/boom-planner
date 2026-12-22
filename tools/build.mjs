@@ -4,7 +4,7 @@ import { build } from 'esbuild';
 
 const json = p => JSON.parse(fs.readFileSync(p, 'utf8'));
 const b64 = p => fs.readFileSync(p).toString('base64');
-const year = json('results/year-2026.json');
+const year = json('results/years.json');
 const fc = json('results/forecast.json');
 const bins = {};
 for (const [f, b] of fc.pairs) {

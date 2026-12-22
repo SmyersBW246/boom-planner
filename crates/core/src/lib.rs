@@ -5,6 +5,7 @@
 //! the aircraft, which matches `u_n` in NASA's FaINT paper, Eqs. 2 to 4.
 
 pub mod atmosphere;
+pub mod boom;
 pub mod cutoff;
 pub mod rays;
 pub mod route;

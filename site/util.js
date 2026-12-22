@@ -10,7 +10,7 @@ export const article = n => /^(8|11$|18$)/.test(String(Math.round(n))) ? 'An' : 
 export const feet = m => int(Math.round(m * FT / 100) * 100);
 export const date = t => new Date(t + ':00Z');
 export const clock = d => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-export const pct = x => `${Math.round(x * 100)}%`;
+export const pct = x => x > 0.995 && x < 1 ? "over 99%" : x > 0 && x < 0.005 ? "under 1%" : `${Math.round(x * 100)}%`;
 export const span = min => {
   const m = Math.round(min);
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
