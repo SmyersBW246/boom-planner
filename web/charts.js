@@ -14,7 +14,7 @@ export function profile(route, at, places, pick) {
   const X = scale(0, route.km, L, R), Y = scale(lo, hi, B, T);
   let b = '';
   for (const t of ticks(lo, hi, hi - lo > 0.25 ? 0.1 : 0.05)) b += rule(L, Y(t), R, Y(t), Math.abs(t - 1) < 1e-6 ? `stroke="${GREY}"` : 'class="grid"') + text(L - 8, Y(t) + 4, t.toFixed(2), 'text-anchor="end"');
-  b += text(0, 14, 'Limit along the route, Mach');
+  b += text(0, 14, 'Quiet limit at the cruise altitude, Mach');
   const runs = f => {
     let d = '', on = false;
     P.forEach((p, i) => { const m = f(p, i); if (m == null) { on = false; return; } d += `${on ? 'L' : 'M'}${X(p.km).toFixed(1)} ${Y(m).toFixed(1)}`; on = true; });
@@ -77,7 +77,7 @@ export function column(spot, speedKt) {
   const X = scale(lo, hi, L, R), Y = scale(0, spot.cruise_m * FT / 1e3, B, T);
   let b = '';
   for (const t of ticks(0, 60, 10)) if (Y(t) >= T - 1) b += rule(L, Y(t), R, Y(t)) + text(L - 8, Y(t) + 4, t ? t + 'k' : '0', 'text-anchor="end"');
-  for (const t of ticks(lo, hi, hi - lo > 220 ? 100 : hi - lo > 110 ? 50 : 20)) b += text(X(t), B + 18, int(t), 'text-anchor="middle"');
+  for (const t of ticks(lo, hi, hi - lo > 220 ? 100 : hi - lo > 110 ? 50 : 20)) b += text(X(t), B + 18, int(Math.abs(t)), 'text-anchor="middle"');
   b += text(0, 12, 'Height, ft') + text(R, H - 2, 'Knots over the ground', 'text-anchor="end"');
   const ground = Y(spot.ground_m * FT / 1e3);
   if (B - ground > 1) b += `<rect x="${L}" y="${ground}" width="${R - L}" height="${B - ground}" fill="#c6d2e8"/>`;
@@ -131,8 +131,50 @@ export function altitudes(spot, now) {
   });
 }
 
+export const PHASES = { takeoff: 'Takeoff to 10,000 ft', climb: 'Climb', subsonic: 'Cruise below Mach 1', accelerate: 'Speeding up', supersonic: 'Supersonic cruise', slow: 'Slowing down', descent: 'Descent', landing: 'Below 10,000 ft to landing' };
+const ORDER = Object.keys(PHASES);
+
+/** Altitude and speed from takeoff to landing, one above the other. */
+export function flight(route, utc) {
+  const W = width('flight'), H = 340, L = 44, R = W - 16, T = 26, MID = 150, T2 = 196, B = H - 58;
+  const F = route.trace, X = scale(0, route.km, L, R);
+  const top = Math.max(...F.map(p => p[2])), fast = Math.max(1.05, ...F.map(p => p[3]));
+  const Y = scale(0, Math.max(3e4, top) * 1.04, MID, T), V = scale(0, fast * 1.04, B, T2);
+  let b = text(0, 12, 'Altitude, ft') + text(0, T2 - 14, 'Mach flown');
+  for (const t of ticks(0, top, 2e4)) b += rule(L, Y(t), R, Y(t)) + text(L - 8, Y(t) + 4, t ? t / 1e3 + 'k' : '0', 'text-anchor="end"');
+  for (const t of ticks(0, fast, 0.5)) b += rule(L, V(t), R, V(t), t === 1 ? `stroke="${GREY}"` : 'class="grid"') + text(L - 8, V(t) + 4, t.toFixed(1), 'text-anchor="end"');
+  // Supersonic parts are drawn over the grey line in a thicker blue one.
+  const runs = [];
+  F.forEach((p, i) => { if (p[3] > 1) { if (runs.at(-1)?.end === i - 1) runs.at(-1).end = i; else runs.push({ from: Math.max(0, i - 1), end: i }); } });
+  for (const [k, S] of [[2, Y], [3, V]]) {
+    const at = list => line(list.map(p => [X(p[1]), S(p[k])]));
+    b += `<path d="${at(F)}" fill="none" stroke="${GREY}" stroke-width="2" stroke-linejoin="round"/>`;
+    for (const r of runs) b += `<path d="${at(F.slice(r.from, r.end + 2))}" fill="none" stroke="${BLUE}" stroke-width="3.5" stroke-linejoin="round"/>`;
+  }
+  const far = route.km / NMI, every = [50, 100, 250, 500, 1000].find(s => far / s <= Math.max(3, W / 130)) ?? 1000;
+  for (const t of ticks(0, far, every)) b += text(X(t * NMI), B + 18, int(Math.abs(t)), 'text-anchor="middle"');
+  b += text(R, B + 36, 'Nautical miles from departure', 'text-anchor="end"');
+  b += `<path d="M${L} ${H - 6}h22" stroke="${GREY}" stroke-width="2"/>` + text(L + 28, H - 2, 'Below Mach 1') + `<path d="M${L + 130} ${H - 6}h22" stroke="${BLUE}" stroke-width="3.5"/>` + text(L + 158, H - 2, 'Supersonic');
+  put('flight', W, H, b, 'Altitude and speed from takeoff to landing. The table beside it has the same flight in numbers.', px => {
+    const p = closest(F, q => Math.abs(X(q[1]) - px)), dot = y => `<circle cx="${X(p[1])}" cy="${y}" r="5" fill="${p[3] > 1 ? BLUE : GREY}" stroke="#fff" stroke-width="2"/>`;
+    return { say: `${PHASES[ORDER[p[6]]]}\n${utc(p[0])} UTC, ${span(p[0])} after takeoff\n${int(Math.round(p[2] / 100) * 100)} ft at Mach ${(Math.floor(p[3] * 100 + 1e-6) / 100).toFixed(2)}\n${int(p[5])} knots over the ground${p[3] <= 1 ? `, ${int(p[4])} on the airspeed dial` : ''}`, mark: rule(X(p[1]), T, X(p[1]), B) + dot(Y(p[2])) + dot(V(p[3])) };
+  });
+}
+
+/** Time, distance and speeds in each phase. */
+export function phases(route) {
+  const range = (list, f) => { const a = f(Math.min(...list)), z = f(Math.max(...list)); return a === z ? a : `${a}–${z}`; };
+  const rows = route.phases.map(p => {
+    const k = ORDER.indexOf(p.phase), at = [];
+    // Each phase runs up to the first step of the next one.
+    route.trace.forEach((t, i) => { if (t[6] === k) at.push(t, ...(route.trace[i + 1] && route.trace[i + 1][6] !== k ? [route.trace[i + 1]] : [])); });
+    return `<tr><th scope="row">${PHASES[p.phase]}</th><td>${p.minutes < 10 ? p.minutes.toFixed(1) : Math.round(p.minutes)}</td><td>${int(p.km / NMI)}</td><td>${range(at.map(t => t[3]), v => (Math.floor(v * 100 + 1e-6) / 100).toFixed(2))}</td><td>${range(at.map(t => t[5]), int)}</td></tr>`;
+  });
+  $('phases').innerHTML = `<table><thead><tr><th scope="col">Phase</th><th scope="col">Minutes</th><th scope="col">Nautical miles</th><th scope="col">Mach</th><th scope="col">Knots over the ground</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+}
+
 /** The route as a table, one row for each point. */
 export function table(route, utc) {
-  const rows = route.points.map(p => `<tr><td>${int(p.km / NMI)}</td><td>${utc(p.minutes)}</td><td>${p.lat.toFixed(2)}, ${p.lon.toFixed(2)}</td><td>${int(p.track)}°</td><td>${p.limit.buffered > 1 ? down(p.limit.buffered) : 'none'}</td><td>${p.limit.offtrack > 1 ? down(p.limit.offtrack) : 'none'}</td><td>${(Math.floor(p.flown * 1000 + 1e-6) / 1000).toFixed(3)}</td><td>${int(p.ground_speed_kt)}</td><td>${int(p.limit.headwind_kt)}</td></tr>`);
-  $('table').innerHTML = `<table><thead><tr><th>Nautical miles</th><th>Time, UTC</th><th>Position</th><th>Track</th><th>Quiet limit, Mach</th><th>Edge with no margin</th><th>Mach flown</th><th>Ground speed, kt</th><th>Headwind, kt</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+  const rows = route.points.map(p => `<tr><td>${int(p.km / NMI)}</td><td>${utc(p.minutes)}</td><td>${p.lat.toFixed(2)}, ${p.lon.toFixed(2)}</td><td>${int(p.track)}°</td><td>${p.limit.buffered > 1 ? down(p.limit.buffered) : 'none'}</td><td>${p.limit.offtrack > 1 ? down(p.limit.offtrack) : 'none'}</td><td>${int(Math.round(p.altitude_ft / 100) * 100)}</td><td>${(Math.floor(p.flown * 1000 + 1e-6) / 1000).toFixed(3)}</td><td>${int(p.ground_speed_kt)}</td><td>${int(p.limit.headwind_kt)}</td></tr>`);
+  $('table').innerHTML = `<table><thead><tr><th>Nautical miles</th><th>Time, UTC</th><th>Position</th><th>Track</th><th>Quiet limit, Mach</th><th>Edge with no margin</th><th>Altitude, ft</th><th>Mach flown</th><th>Ground speed, kt</th><th>Headwind, kt</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }

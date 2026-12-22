@@ -1,10 +1,16 @@
 // Airports and cities: what someone typed, and what lies under the route.
 import { distance, int } from '../site/util.js';
-import { MAP, AIRPORTS } from 'data';
+import { MAP, AIRPORTS, ROUTES } from 'data';
 
-export const airports = AIRPORTS.map(([code, name, city, state, lat, lon]) => ({ code, name, city, state, lat, lon, label: `${city}, ${state} (${code})` }));
+export const airports = AIRPORTS.map(([code, name, city, state, lat, lon, feet]) => ({ code, name, city, state, lat, lon, feet, label: `${city}, ${state} (${code})` }));
 const byCode = new Map(airports.map(a => [a.code, a]));
 export const airport = code => byCode.get(code);
+
+/** Ready-made routes for the menu, by kind. */
+export const readyRoutes = () => ROUTES.map(([kind, list]) => `<optgroup label="${kind}">${list.map(r => {
+  const [a, ...rest] = r.split('-').map(airport), b = rest.pop();
+  return `<option value="${r}">${a.city} to ${b.city}${rest.length ? ` over ${rest.map(x => x.city).join(' and ')}` : ''}</option>`;
+}).join('')}</optgroup>`).join('');
 
 /** Finds the airport for "DEN", "Denver, CO (DEN)" or a city with one airport. Throws a message to show. */
 export function find(words) {

@@ -35,7 +35,19 @@ form { padding: 1.5rem 1.4rem 1.5rem var(--side); display: flex; flex-direction:
 .places { display: grid; grid-template-columns: 4.4rem minmax(0, 1fr) auto; gap: .5rem .4rem; align-items: center; }
 .places label { color: var(--muted); font-size: .9rem; }
 .places input { width: 100%; padding: .55rem .6rem; border: 1px solid #aebcd6; border-radius: 6px; background: var(--paper); font-size: .95rem; }
-#via { grid-column: 2 / -1; }
+#vias { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; gap: .5rem .4rem; align-items: center; }
+#vias:empty { display: none; }
+#vias input, #ready { grid-column: 2 / -1; }
+#add-stop { grid-column: 2 / -1; justify-self: start; padding: .1rem 0; border: 0; background: none; color: #1a5fba; text-decoration: underline; font-size: .9rem; }
+.places select, .craft select { width: 100%; padding: .55rem .5rem; border: 1px solid #aebcd6; border-radius: 6px; background: var(--paper); font-size: .95rem; }
+.craft { display: grid; grid-template-columns: 4.4rem minmax(0, 1fr); gap: .4rem; align-items: center; }
+.craft > label { color: var(--muted); font-size: .9rem; }
+.craft > :is(p, details) { grid-column: 1 / -1; }
+.craft .quiet { font-size: .8rem; line-height: 1.4; }
+.craft summary { font-size: .9rem; }
+#figures { display: grid; grid-template-columns: minmax(0, 1fr) 6.2rem; gap: .4rem .6rem; align-items: center; margin-top: .5rem; font-size: .85rem; }
+#figures input { width: 100%; padding: .35rem .5rem; border: 1px solid #aebcd6; border-radius: 6px; background: var(--paper); }
+#figures input[aria-invalid] { border-color: var(--boom); }
 .places input::placeholder { font-weight: 400; color: var(--muted); }
 .places input[aria-invalid] { border-color: var(--boom); box-shadow: 0 0 0 1px var(--boom); }
 #swap { grid-column: 3; grid-row: 1 / span 2; width: 2.2rem; height: 2.2rem; padding: 0; border-radius: 50%; display: grid; place-items: center; }
@@ -70,6 +82,10 @@ section { padding: clamp(1.8rem, 4vw, 3rem) var(--side); max-width: 92rem; margi
 [aria-busy=true] .result, [aria-busy=true] .point { opacity: .5; }
 .result { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1.2rem 2rem; align-items: start; }
 .result .profile, .result details { grid-column: 1 / -1; }
+#phases th[scope=row] { font-weight: 400; }
+#phases td { white-space: nowrap; }
+.flight { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 1rem 3rem; align-items: end; border-top: 1px solid var(--line); padding-top: 1.6rem; }
+.flight p { max-width: 48rem; margin: .4rem 0 1rem; color: var(--muted); }
 .say { max-width: 54rem; display: grid; gap: .5rem; }
 .take { display: flex; flex-wrap: wrap; gap: .5rem; }
 .take button { font-size: .88rem; }
@@ -132,7 +148,7 @@ footer { padding: 1.6rem var(--side) 2rem; border-top: 1px solid var(--line); fo
 #tip { position: fixed; z-index: 9; pointer-events: none; background: var(--ink); color: #fff; padding: .4rem .6rem; border-radius: 6px; font-size: .82rem; line-height: 1.4; max-width: 17rem; }
 
 @media (max-width: 960px) {
-  .desk, .point, .result { grid-template-columns: minmax(0, 1fr); }
+  .desk, .point, .result, .flight { grid-template-columns: minmax(0, 1fr); }
   form { padding: 1.2rem var(--side); border: 0; }
   .mapbox { padding: 0 var(--side) 1.2rem; }
   #map { max-width: none; min-width: 0; }
@@ -153,12 +169,12 @@ footer { padding: 1.6rem var(--side) 2rem; border-top: 1px solid var(--line); fo
   body { background: #fff; font-size: 10pt; }
   .bar { background: none; color: var(--ink); padding-inline: 0; }
   .bar .name, #status { color: var(--ink); }
-  .bar nav, .take, #swap, .slide input, .slide .quiet, .sky, .pick, #compare-go, #tip, .trust a { display: none; }
+  .bar nav, .take, #swap, #add-stop, #craft-more, .places :is(#ready, label[for=ready]), .slide input, .slide .quiet, .sky, .pick, #compare-go, #tip, .trust a { display: none; }
   section, form, .mapbox, .charts, .point-say, footer { padding-inline: 0; }
   .desk { grid-template-columns: 17rem minmax(0, 1fr); }
   .places { grid-template-columns: 4.4rem minmax(0, 1fr); }
   .places input { padding: 0; border: 0; font-weight: 600; }
-  .places :is(#via:placeholder-shown, label:has(+ #via:placeholder-shown)), .compare:has(#compare-go:not([hidden])) { display: none; }
+  #vias :is(input:placeholder-shown, label:has(+ input:placeholder-shown)), .compare:has(#compare-go:not([hidden])) { display: none; }
   .point { grid-template-columns: minmax(0, 1fr); }
   figure, tr { break-inside: avoid; }
   * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }

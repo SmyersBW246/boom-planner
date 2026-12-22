@@ -23,14 +23,17 @@ for (const h of hours) physics.add(1, gunzipSync(fs.readFileSync(`${dir}/${h.fil
 
 const airports = json('web/data/airports.json'), at = code => airports.find(a => a[0] === code).slice(4, 6);
 const base = { hour: 0, alt_ft: 45000, signal_m: 91.4 };
+const planes = json('web/data/aircraft.json'), figures = ({ top_mach, subsonic, ceiling_ft, takeoff_kt, landing_kt, climb_fpm }) => ({ top_mach, subsonic, ceiling_ft, takeoff_kt, landing_kt, climb_fpm });
+const craft = figures(planes[0]);
 const questions = [
   { op: 'path', stops: [at('DEN'), at('ORD'), at('JFK')] },
   { op: 'route', ...base, reverse: false },
+  { op: 'flight', ...base, craft, fields_ft: [5434, 13] },
   { op: 'spot', i: 20, ...base, heading: 80 },
   { op: 'ray', i: 20, ...base, heading: 80, mach: 1.03 },
   { op: 'ray', i: 20, ...base, heading: 80, mach: 1.3 },
   { op: 'field', ...base, heading: 80, step_m: 100 },
-  { op: 'compare', hour: 0, altitudes: [35000, 60000], signal_m: 91.4, step_m: 100 },
+  { op: 'compare', hour: 0, altitudes: [35000, 60000], signal_m: 91.4, step_m: 100, craft, fields_ft: [5434, 13] },
   { op: 'path', stops: [at('SEA'), at('SFO')] },
   { op: 'route', ...base, hour: 1, alt_ft: 55000, reverse: true },
 ];
@@ -63,7 +66,8 @@ const bundle = async (entry, data) => {
   return import('data:text/javascript;base64,' + Buffer.from(r.outputFiles[0].text).toString('base64'));
 };
 const MAP = json('site/data/map.json');
-const places = await bundle('web/places.js', { MAP, AIRPORTS: airports });
+const ROUTES = json('web/data/routes.json');
+const places = await bundle('web/places.js', { MAP, AIRPORTS: airports, ROUTES });
 assert.equal(new Set(airports.map(a => a[0])).size, airports.length);
 for (const [code, , , , lat, lon] of airports) {
   assert.ok(lat > 24 && lat < 53 && lon > -126 && lon < -66, code);
@@ -72,6 +76,21 @@ for (const [code, , , , lat, lon] of airports) {
 }
 assert.throws(() => places.find('LHR'), /No airport/);
 assert.throws(() => places.find(''), /Enter/);
+
+// Ready-made routes use known airports, and every aircraft can be flown and linked to.
+for (const code of ROUTES.flatMap(r => r[1]).flatMap(r => r.split('-'))) assert.ok(places.airport(code), code);
+assert.ok(!places.readyRoutes().includes('undefined'));
+physics.ask(questions[0]);
+const craftPage = await bundle('web/aircraft.js', { AIRCRAFT: planes, MAP, AIRPORTS: airports, ROUTES });
+for (const p of planes) {
+  const f = physics.ask({ op: 'flight', ...base, craft: figures(p), fields_ft: [5434, 13] });
+  assert.ok(f.top_mach <= p.top_mach && f.minutes > 60, p.id);
+  assert.ok(p.assumed.every(k => k in figures(p)) && p.source[1].startsWith('https://'), p.id);
+  assert.deepEqual(craftPage.fromLink(craftPage.toLink(p)), p);
+}
+const own = { ...craftPage.custom(planes[1]), top_mach: 1.55 };
+assert.deepEqual(craftPage.fromLink(craftPage.toLink(own)), own);
+for (const bad of ['nope', 'custom', 'custom,1,2', 'custom,9,0.9,60000,4000,200,160', 'custom,1.7,,60000,4000,200,160']) assert.equal(craftPage.fromLink(bad), null, bad);
 
 // 3. The map's projection can be undone, which places every forecast colour.
 for (const a of airports) {

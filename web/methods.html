@@ -10,9 +10,24 @@
 <li>The forecast is sampled along the shortest path between the airports, at the time the aircraft passes each point.</li>
 <li>Temperature and wind from the ground to the cruise altitude give the speed of sound along each direction the boom leaves the aircraft. Humidity is left out, which lowers the limit slightly.</li>
 <li>The boom turns back where the speed of sound over the ground matches the speed of the wave. The tool finds the highest Mach number that keeps that height above the ground with the margin added.</li>
-<li>Where no quiet supersonic speed exists, the flight continues at Mach 0.95.</li>
-<li>The time saved compares cruise at the quiet limit with cruise at Mach 0.85 on the same path in the same wind.</li>
+<li>Where no quiet supersonic speed exists, the flight continues below the speed of sound.</li>
 </ul>
+
+<h2>The whole flight</h2>
+<p>The site also estimates the rest of the flight, from takeoff to landing. It is worked out from six figures for each aircraft, so read it as an estimate. A real climb depends on weight, engines and air traffic control.</p>
+<ul>
+<li>Takeoff starts as the wheels leave the ground. The aircraft stays at or below 250 knots until 10,000 ft, which is <a href="https://www.law.cornell.edu/cfr/text/14/91.117">the US speed limit</a>, and then climbs at 300 knots.</li>
+<li>The climb rate you see is the one near the ground. It shrinks with height to 500 ft per minute at the aircraft's highest altitude. Speeding up uses the same spare power, so the aircraft climbs more slowly while it does.</li>
+<li>It reaches the cruise altitude below the speed of sound and only then speeds up, in level flight, to the quiet limit or its own top speed. Concorde did it differently and sped up while climbing from about 30,000 ft, which <a href="https://ntrs.nasa.gov/citations/20160005998">a NASA study</a> describes.</li>
+<li>It goes supersonic only when it can stay so for at least 200 km. It slows by about one knot each second.</li>
+<li>The descent drops 1,000 ft for every 3 nautical miles. It is down to 250 knots by 10,000 ft and to landing speed by touchdown.</li>
+<li>The ordinary airliner it is compared with cruises at Mach 0.85 and 37,000 ft on the same path in the same wind. Its other figures are assumed.</li>
+<li>Taxi, the runway, holding and routes around the airports are left out of both times.</li>
+</ul>
+
+<h2>Aircraft figures</h2>
+<!--AIRCRAFT-->
+<p>Figures marked with an asterisk are assumed by this site because this site has no public source for them. You can change any of them on the planner.</p>
 
 <h2>When the boom does reach the ground</h2>
 <p>Try a speed above the limit and the site gives the strongest pressure on the ground and the width of the strip that hears it. The method follows the sound energy down through the real wind and temperature, starting from the shape and weight of the aircraft as NASA TP-1122 describes it.</p>
@@ -37,9 +52,11 @@
 
 <h2>What it leaves out</h2>
 <ul>
-<li>It covers steady, level cruise only. Speeding up, turning, climbing and descending can all focus a boom on the ground.</li>
+<li>The quiet limit is for steady, level flight. Climbing raises it a little and descending lowers it, as <a href="https://ntrs.nasa.gov/citations/19860065695">NASA TN D-235</a> shows. Planned flights stay below the speed of sound while they climb and descend.</li>
+<li>Speeding up or turning above the limit can focus the boom and make it louder. The site does not work that out.</li>
 <li>Turbulence, and small weather features the forecast cannot see, can move the turning height.</li>
-<li>It does not know about airspace, traffic, storms, aircraft performance, fuel or range.</li>
+<li>It does not know about airspace, traffic, storms, weight or fuel. It warns when a route is longer than an aircraft's published range, where there is one.</li>
+<li>It does not check that an aircraft has the power to hold a speed. Drag is high just above Mach 1, where many quiet limits fall.</li>
 <li>Ground height comes from the highest point in cells a tenth of a degree across. Buildings are not included.</li>
 <li>The map is approximate between grid points. The route itself is worked out at every point shown.</li>
 </ul>

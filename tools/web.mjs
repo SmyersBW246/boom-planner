@@ -11,7 +11,7 @@ const json = p => JSON.parse(fs.readFileSync(p, 'utf8'));
 const wasm = fs.readFileSync('target/wasm32-unknown-unknown/release/boom_web.wasm');
 const terrain = fs.readFileSync('web/data/terrain.bin');
 const code = fs.readFileSync('Cargo.toml', 'utf8').match(/^version\s*=\s*"(.+?)"/m)?.[1] ?? '0.1.0';
-const data = { MAP: json('site/data/map.json'), AIRPORTS: json('web/data/airports.json'), MISS: json('results/forecast.json').limit.abs_p95, BUILT: code };
+const data = { MAP: json('site/data/map.json'), AIRPORTS: json('web/data/airports.json'), AIRCRAFT: json('web/data/aircraft.json'), ROUTES: json('web/data/routes.json'), MISS: json('results/forecast.json').limit.abs_p95, BUILT: code };
 
 const js = modules => ({
   name: 'virtual',
@@ -22,8 +22,11 @@ const js = modules => ({
   },
 });
 const bundle = async (entry, modules = {}) => (await build({ entryPoints: [entry], bundle: true, minify: true, write: false, format: 'esm', target: 'es2022', plugins: [js(modules)] })).outputFiles[0].text;
+const KEYS = [['top_mach', 'Top Mach'], ['subsonic', 'Subsonic Mach'], ['ceiling_ft', 'Highest altitude, ft'], ['climb_fpm', 'Climb, ft per minute'], ['takeoff_kt', 'Takeoff, knots'], ['landing_kt', 'Landing, knots'], ['range_nmi', 'Range, nautical miles']];
+const planesTable = `<div class="scroll"><table><thead><tr><th>Aircraft</th>${KEYS.map(k => `<th>${k[1]}</th>`).join('')}<th>Source</th></tr></thead><tbody>${data.AIRCRAFT.map(a =>
+  `<tr><td>${a.name}</td>${KEYS.map(([k]) => `<td>${a[k] === null ? 'Not published' : a[k].toLocaleString('en-US') + (a.assumed.includes(k) ? '*' : '')}</td>`).join('')}<td><a href="${a.source[1]}">${a.source[0]}</a></td></tr>`).join('')}</tbody></table></div>`;
 const page = (head, script) => fs.readFileSync('web/index.html', 'utf8').replace('<!--HEAD-->', () => head)
-  .replace('<!--METHODS-->', () => fs.readFileSync('web/methods.html', 'utf8')).replace('<!--SCRIPT-->', () => script);
+  .replace('<!--METHODS-->', () => fs.readFileSync('web/methods.html', 'utf8').replace('<!--AIRCRAFT-->', () => planesTable)).replace('<!--SCRIPT-->', () => script);
 const fontFile = w => fs.readFileSync(`node_modules/@fontsource/b612/files/b612-latin-${w}-normal.woff2`);
 const face = (w, url) => `@font-face{font-family:B612;font-weight:${w};font-display:swap;src:url(${url}) format("woff2")}`;
 const style = fs.readFileSync('web/style.css', 'utf8');

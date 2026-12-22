@@ -1,0 +1,7 @@
+[
+["Coast to coast",["JFK-LAX","LAX-JFK","SFO-BOS","BOS-SFO","SEA-MIA","MIA-SEA","IAD-LAX"]],
+["Across half the country",["DEN-JFK","JFK-DEN","ORD-SFO","DFW-BOS","ATL-LAX","IAH-SEA","LAS-ATL"]],
+["North to south",["ORD-MIA","JFK-MIA","SEA-LAX","SEA-PHX","MSP-IAH"]],
+["Short flights",["LAX-SFO","ORD-ATL","JFK-ORD"]],
+["Over a chosen place",["DEN-ORD-JFK","LAX-DFW-MIA","SEA-DEN-ATL","BOS-ORD-DEN-LAX"]]
+]

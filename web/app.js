@@ -2,21 +2,24 @@
 import { saved } from 'source';
 import { BUILT, MISS } from 'data';
 import { Engine } from './engine.js';
-import { airport, airports, cityNear, find, placeWords } from './places.js';
+import { airport, airports, cityNear, find, placeWords, readyRoutes } from './places.js';
 import { $, down, mach, int, article, feet, date, pct, span, compass, sun, POINTS } from '../site/util.js';
 import * as sky from '../site/sky.js';
 import * as chart from './charts.js';
 import * as map from './map.js';
+import * as planes from './aircraft.js';
 
 const NMI = 1.852, STEP = 100;            // STEP: metres of height between samples for the slow questions
 const ALTITUDES = [60e3, 55e3, 50e3, 45e3, 40e3, 35e3];
-const s = { stops: [airport('DEN'), airport('JFK')], dep: 0, alt: 45000, wave: 300, heading: 'route', i: -1, mach: null };
+const s = { stops: [airport('DEN'), airport('JFK')], dep: 0, alt: 45000, wave: 300, heading: 'route', i: -1, mach: null, craft: planes.aircraft[0] };
+const MOST = 4; // places to fly over
 const engine = new Engine();
 let keepCompare = false; // a choice made in the comparison should not wipe it
 let path, route, spot, place, away = false, job = 0, looks = 0;
 let shown = null; // the choices behind the results on screen, which can differ from the form for a moment
 let fresh = false; // whether the results match the form
 const metres = () => s.wave === 300 ? 91.4 : s.wave / 3.28084;
+const fields = stops => [stops[0].feet, stops.at(-1).feet];
 const ends = () => [shown.stops[0], shown.stops.at(-1)];
 
 // Times are given in UTC, as in aviation, with the viewer's own time beside them.
@@ -56,14 +59,14 @@ function error(words) {
   $('form-error').textContent = words || '';
 }
 
-/** Reads the three airport boxes. Marks the one that cannot be used. */
+/** Reads the airport boxes. Marks the one that cannot be used. */
 function readStops() {
   const stops = [];
-  for (const id of ['from', 'via', 'to']) {
-    $(id).removeAttribute('aria-invalid');
-    if (id === 'via' && !$(id).value.trim()) continue;
-    try { stops.push(find($(id).value)); } catch (e) {
-      $(id).setAttribute('aria-invalid', 'true');
+  for (const box of [$('from'), ...$('vias').querySelectorAll('input'), $('to')]) {
+    box.removeAttribute('aria-invalid');
+    if (box.parentNode === $('vias') && !box.value.trim()) continue;
+    try { stops.push(find(box.value)); } catch (e) {
+      box.setAttribute('aria-invalid', 'true');
       error(e.message);
       return null;
     }
@@ -74,8 +77,24 @@ function readStops() {
 function writeStops() {
   $('from').value = s.stops[0].label;
   $('to').value = s.stops.at(-1).label;
-  $('via').value = s.stops.length > 2 ? s.stops[1].label : '';
+  $('vias').innerHTML = '';
+  s.stops.slice(1, -1).forEach(a => addVia(a.label));
+  const code = s.stops.map(a => a.code).join('-');
+  $('ready').value = code;
+  if ($('ready').selectedIndex < 0) $('ready').value = '';
+  vias();
 }
+/** One more box for a place to fly over. */
+function addVia(words = '') {
+  const n = $('vias').children.length / 2 + 1;
+  $('vias').insertAdjacentHTML('beforeend', `<label for="via${n}">${n > 1 ? 'Then over' : 'Fly over'}</label><input id="via${n}" list="airports" spellcheck="false" enterkeyhint="done" placeholder="Leave empty to remove">`);
+  const box = $(`via${n}`);
+  box.value = words;
+  box.onchange = readForm;
+  vias();
+  return box;
+}
+function vias() { $('add-stop').hidden = $('vias').children.length / 2 >= MOST; }
 
 /** A new set of airports: work out the ground track, then the flight. */
 async function newPath() {
@@ -93,7 +112,7 @@ async function newPath() {
     engine.slow(q).catch(() => {}); // the background copy needs the same track
     const water = map.landTest();
     away = path.points.some(p => !water(p[0], p[1]));
-    const last = Math.max(0, engine.times.length - 1 - Math.ceil(path.km / 650));
+    const last = Math.max(0, engine.times.length - 1 - Math.ceil(path.km / 650 + 0.5));
     $('dep').max = last;
     late = s.dep > last;
     s.dep = Math.min(s.dep, last);
@@ -112,17 +131,17 @@ async function plan(mine = ++job) {
   keepCompare = false;
   try {
     const hours = [];
-    for (let k = s.dep; k <= Math.min(engine.times.length - 1, s.dep + Math.ceil(path.km / 900) + 1); k++) hours.push(k);
+    for (let k = s.dep; k <= Math.min(engine.times.length - 1, s.dep + Math.ceil(path.km / 800) + 1); k++) hours.push(k);
     if (engine.missing(hours)) {
       $('plan').setAttribute('aria-busy', 'true');
       status(saved ? 'Reading the saved forecast' : `Downloading ${mb(engine.missing(hours))} of forecast`);
       await engine.loadAll(hours);
       if (!alive()) return;
     }
-    const r = await engine.answer({ op: 'route', hour: s.dep, alt_ft: s.alt, signal_m: metres(), reverse: false }, alive);
+    const r = await engine.answer({ op: 'flight', hour: s.dep, alt_ft: s.alt, signal_m: metres(), craft: planes.figures(s.craft), fields_ft: fields(s.stops) }, alive);
     if (!r || !alive()) return;
     route = r;
-    shown = { stops: s.stops, dep: s.dep, alt: s.alt, wave: s.wave };
+    shown = { stops: s.stops, dep: s.dep, alt: s.alt, wave: s.wave, craft: s.craft };
     settle(true);
     error('');
     $('plan').setAttribute('aria-busy', 'false');
@@ -146,6 +165,8 @@ function startPoint() {
 }
 
 function controls() {
+  $('alt').max = Math.min(60e3, Math.floor(s.craft.ceiling_ft / 1e3) * 1e3);
+  s.alt = Math.min(s.alt, +$('alt').max);
   $('dep').value = s.dep; $('alt').value = s.alt; $('signal').value = s.wave;
   const t = engine.times[s.dep];
   $('dep-out').value = utc(t);
@@ -181,13 +202,18 @@ async function look() {
 
 function drawTrip() {
   const [a, b] = ends(), names = `${a.city} to ${b.city}`;
-  const gain = route.minutes_at_085 - route.minutes, share = route.supersonic_share;
-  $('headline').textContent = share < 0.005 ? `${names} has no quiet supersonic stretch at this time and altitude`
-    : `${names} in ${span(route.minutes)}, ${span(gain)} faster than at Mach 0.85`;
-  const quick = route.points.filter(p => p.limit.buffered > 1).map(p => p.limit.buffered);
-  const what = share > 0.995 ? 'It is supersonic the whole way' : share < 0.005 ? 'The time assumes Mach 0.95 all the way' : `It is supersonic for ${pct(share)} of the way and flies Mach 0.95 for the rest`;
-  const range = quick.length ? `, and the quiet limit ${down(Math.min(...quick)) === down(Math.max(...quick)) ? `is ${mach(quick[0])}` : `runs from ${mach(Math.min(...quick))} to ${down(Math.max(...quick))}${share <= 0.995 ? ' where there is one' : ''}`}` : '';
-  $('detail').textContent = `${what}${range}. The route is ${int(route.km / NMI)} nautical miles${shown.stops.length > 2 ? ` over ${shown.stops[1].city}` : ' on the shortest path'}. Times cover cruise only, with no climb, descent or taxi.`;
+  const gain = route.minutes_airliner - route.minutes, share = route.supersonic_share;
+  const against = gain >= 1 ? `${span(gain)} faster than` : gain <= -1 ? `${span(-gain)} slower than` : 'about the same as';
+  $('headline').textContent = `${names} in ${span(route.minutes)}, ${share < 0.005 ? 'all of it below the speed of sound' : `${against} an ordinary airliner`}`;
+  const quick = route.points.filter(p => p.limit.buffered > 1 && p.flown > 1).map(p => p.limit.buffered);
+  const open = route.points.some(p => p.limit.buffered > 1);
+  const what = share < 0.005 ? `${shown.craft.top_mach <= 1 ? 'This aircraft cannot fly faster than sound.' : open ? 'Some of the way has a quiet limit above Mach 1, but no stretch at cruise altitude is long enough to be worth speeding up for.' : 'No quiet supersonic speed exists on this route at this time and altitude.'} It cruises at Mach ${shown.craft.subsonic.toFixed(2)}, ${against} an ordinary airliner.`
+    : `It is supersonic for ${pct(share)} of the way, reaching ${mach(route.top_mach)}, and stays below the speed of sound for the rest.`;
+  const via = shown.stops.slice(1, -1).map(a => a.city), far = route.km / NMI, reach = shown.craft.range_nmi;
+  const low = Math.min(...quick), high = Math.max(...quick);
+  const range = quick.length ? ` The quiet limit on those stretches ${down(low) === down(high) ? `is ${mach(low)}` : `runs from ${mach(low)} to ${down(high)}`}.` : '';
+  $('detail').textContent = `${what}${range} The route is ${int(route.km / NMI)} nautical miles${via.length ? ` over ${via.length > 1 ? `${via.slice(0, -1).join(', ')} and ${via.at(-1)}` : via[0]}` : ' on the shortest path'}. Times run from takeoff to landing, without taxi.${reach && far > reach ? ` That is farther than the ${int(reach)} nautical miles this aircraft can fly.` : ''}`;
+  flightWords();
   $('abroad').hidden = !away;
   const towns = [], end = route.points.length - 1;
   route.points.forEach((p, i) => {
@@ -199,6 +225,17 @@ function drawTrip() {
   chart.table(route, m => utcTime(+date(route.depart) + m * 6e4));
 }
 
+/** The whole flight in a sentence, two charts and a table. */
+function flightWords() {
+  const by = Object.fromEntries(route.phases.map(p => [p.phase, p])), n = route.times_supersonic;
+  const up = (by.takeoff?.minutes ?? 0) + (by.climb?.minutes ?? 0), end = (by.descent?.minutes ?? 0) + (by.landing?.minutes ?? 0);
+  const peak = Math.max(...route.trace.map(t => t[2]));
+  $('flight-say').textContent = `${shown.craft.id === 'custom' ? 'Your aircraft' : shown.craft.name.replace(/ \(.*|,.*/, '')} climbs to ${int(Math.round(peak / 100) * 100)} ft in ${span(up)}, still below the speed of sound. ` +
+    (n ? `It then speeds up in level flight and slows down again before the ${span(end)} descent${n > 1 ? `, going supersonic ${n} times` : ''}.` : `It never goes supersonic${peak < shown.alt - 100 ? ', and the route is too short to reach the chosen altitude' : ''}. The descent takes ${span(end)}.`) + ' These are estimates.';
+  chart.flight(route, m => utcTime(+date(route.depart) + m * 6e4));
+  chart.phases(route);
+}
+
 /** A Mach number to three decimals, rounded down. */
 const fine = m => `Mach ${(Math.floor(m * 1000 + 1e-6) / 1000).toFixed(3)}`;
 
@@ -208,6 +245,8 @@ async function newPoint() {
   if (mine !== job || p !== route.points[s.i]) return;
   spot = got;
   place = cityNear(p.lat, p.lon);
+  $('point-now').textContent = p.phase === 'supersonic' ? `The plan flies ${fine(p.flown)} here.`
+    : `The plan is ${{ takeoff: 'climbing', climb: 'climbing', subsonic: 'below the speed of sound', accelerate: 'speeding up', slow: 'slowing down', descent: 'descending', landing: 'about to land' }[p.phase]} here, at Mach ${p.flown.toFixed(2)} and ${int(Math.round(p.altitude_ft / 100) * 100)} ft.${p.altitude_ft < shown.alt - 100 ? ` The rest of this section is for cruising at ${int(shown.alt)} ft.` : ''}`;
   const l = spot.limit, when = +date(route.depart) + p.minutes * 6e4;
   $('point-title').textContent = `${placeWords(place, p)} at ${utcTime(when)} UTC`;
   if (l.buffered > 1) {
@@ -291,6 +330,7 @@ function departures() {
   return { every, list: Array.from({ length: Math.ceil(n / every) }, (_, k) => k * every) };
 }
 let compareJob = 0;
+const heights = () => ALTITUDES.filter(a => a <= s.craft.ceiling_ft);
 function clearCompare() {
   compareJob++;
   $('grid').innerHTML = '';
@@ -303,16 +343,16 @@ async function compare() {
   const mine = ++compareJob, alive = () => mine === compareJob;
   const { list, every } = departures(), cols = [];
   $('compare-go').hidden = true;
-  $('compare-say').textContent = `Minutes saved against the same route at Mach 0.85, for a departure every ${every === 1 ? 'hour' : `${every} hours`} the forecast covers. Select one to see that flight.`;
+  $('compare-say').textContent = `Minutes saved from takeoff to landing against an ordinary airliner, for a departure every ${every === 1 ? 'hour' : `${every} hours`} the forecast covers. Select one to see that flight.`;
   try {
     for (const k of list) {
       $('compare-status').textContent = `Working out departure ${cols.length + 1} of ${list.length}`;
-      const a = await engine.slow({ op: 'compare', hour: k, altitudes: ALTITUDES, signal_m: metres(), step_m: STEP }, alive);
+      const a = await engine.slow({ op: 'compare', hour: k, altitudes: heights(), signal_m: metres(), step_m: STEP, craft: planes.figures(s.craft), fields_ft: fields(s.stops) }, alive);
       if (!a || !alive()) return;
       cols.push({ k, rows: a.rows });
       drawCompare(cols);
     }
-    const all = cols.flatMap(c => c.rows.filter(r => r.minutes != null).map(r => ({ ...r, k: c.k, gain: r.minutes_at_085 - r.minutes })));
+    const all = cols.flatMap(c => c.rows.filter(r => r.minutes != null).map(r => ({ ...r, k: c.k, gain: r.minutes_airliner - r.minutes })));
     const best = all.reduce((x, y) => y.gain > x.gain ? y : x, all[0]);
     $('compare-status').textContent = best ? `The best of these leaves ${utc(engine.times[best.k])} at ${int(best.alt_ft)} ft and saves ${span(best.gain)}.` : 'None of these flights fits inside the forecast.';
   } catch (e) {
@@ -329,11 +369,11 @@ function drawCompare(cols) {
   const cell = (c, r) => {
     const x = c.rows[r], when = utc(engine.times[c.k]);
     if (x.minutes == null) return '<td>–</td>';
-    const gain = Math.round(x.minutes_at_085 - x.minutes), shade = SHADES.findLastIndex(v => gain >= v);
-    const on = c.k === s.dep && ALTITUDES[r] === s.alt;
-    return `<td><button type="button" class="g${shade}" data-at="${c.k},${ALTITUDES[r]}" aria-pressed="${on}" aria-label="${gain} minutes saved leaving ${when} at ${int(ALTITUDES[r])} feet" title="${gain} min saved, supersonic for ${pct(x.supersonic_share)} of the way">${gain}</button></td>`;
+    const gain = Math.round(x.minutes_airliner - x.minutes), shade = SHADES.findLastIndex(v => gain >= v);
+    const on = c.k === s.dep && x.alt_ft === s.alt;
+    return `<td><button type="button" class="g${shade}" data-at="${c.k},${x.alt_ft}" aria-pressed="${on}" aria-label="${gain} minutes saved leaving ${when} at ${int(x.alt_ft)} feet" title="${gain} min saved, supersonic for ${pct(x.supersonic_share)} of the way">${gain}</button></td>`;
   };
-  $('grid').innerHTML = `<table class="cells"><thead><tr><th scope="col" rowspan="2">Altitude, ft</th>${days.map(d => `<th scope="colgroup" colspan="${d.n}">${d.d}</th>`).join('')}</tr><tr>${cols.map(c => `<th scope="col">${utcTime(engine.times[c.k])}</th>`).join('')}</tr></thead><tbody>${ALTITUDES.map((a, r) => `<tr><th scope="row">${int(a)}</th>${cols.map(c => cell(c, r)).join('')}</tr>`).join('')}</tbody></table>`;
+  $('grid').innerHTML = `<table class="cells"><thead><tr><th scope="col" rowspan="2">Altitude, ft</th>${days.map(d => `<th scope="colgroup" colspan="${d.n}">${d.d}</th>`).join('')}</tr><tr>${cols.map(c => `<th scope="col">${utcTime(engine.times[c.k])}</th>`).join('')}</tr></thead><tbody>${cols[0].rows.map(x => x.alt_ft).map((a, r) => `<tr><th scope="row">${int(a)}</th>${cols.map(c => cell(c, r)).join('')}</tr>`).join('')}</tbody></table>`;
   if (focus) $('grid').querySelector(`[data-at="${focus}"]`)?.focus({ preventScroll: true });
 }
 $('grid').onclick = e => {
@@ -358,13 +398,14 @@ const about = () => ({
   forecast_model: engine.manifest.model, forecast_run_utc: iso(engine.run), planner_version: BUILT,
   airports: shown.stops.map(a => a.code), departure_utc: iso(engine.times[shown.dep]),
   altitude_ft: shown.alt, pressure_wave_length_ft: shown.wave,
+  aircraft: shown.craft.name, ...Object.fromEntries(Object.entries(planes.figures(shown.craft)).map(([k, v]) => [`aircraft_${k}`, v])),
 });
 const legs = () => route.points.map(p => ({
   distance_nmi: +(p.km / NMI).toFixed(1), time_utc: iso(+date(route.depart) + p.minutes * 6e4), latitude: +p.lat.toFixed(4), longitude: +p.lon.toFixed(4),
   track_deg: +p.track.toFixed(1), ground_ft: Math.round(p.ground_m * 3.28084),
-  quiet_limit_mach: p.limit.buffered > 1 ? +(Math.floor(p.limit.buffered * 1000) / 1000).toFixed(3) : null,
+  quiet_limit_mach_at_cruise_altitude: p.limit.buffered > 1 ? +(Math.floor(p.limit.buffered * 1000) / 1000).toFixed(3) : null,
   edge_without_margin_mach: p.limit.offtrack > 1 ? +(Math.floor(p.limit.offtrack * 1000) / 1000).toFixed(3) : null,
-  mach_flown: +(Math.floor(p.flown * 1000 + 1e-6) / 1000).toFixed(3), ground_speed_kt: Math.round(p.ground_speed_kt), headwind_kt: Math.round(p.limit.headwind_kt),
+  phase: p.phase, altitude_ft: Math.round(p.altitude_ft), mach_flown: +(Math.floor(p.flown * 1000 + 1e-6) / 1000).toFixed(3), ground_speed_kt: Math.round(p.ground_speed_kt), headwind_kt: Math.round(p.limit.headwind_kt),
 }));
 $('csv').onclick = () => {
   const rows = legs(), cell = v => /[",\n]/.test(v ?? '') ? `"${String(v).replaceAll('"', '""')}"` : v ?? '';
@@ -372,8 +413,9 @@ $('csv').onclick = () => {
   save(fileName('csv'), 'text/csv', [...head, Object.keys(rows[0]).join(','), ...rows.map(r => Object.values(r).map(cell).join(','))].join('\r\n') + '\r\n');
 };
 $('json').onclick = () => save(fileName('json'), 'application/json', JSON.stringify({
-  ...about(), distance_nmi: +(route.km / NMI).toFixed(1), cruise_minutes: +route.minutes.toFixed(1),
-  cruise_minutes_at_mach_0_85: +route.minutes_at_085.toFixed(1), supersonic_share: +route.supersonic_share.toFixed(3), points: legs(),
+  ...about(), distance_nmi: +(route.km / NMI).toFixed(1), takeoff_to_landing_minutes: +route.minutes.toFixed(1),
+  ordinary_airliner_minutes: +route.minutes_airliner.toFixed(1), supersonic_share: +route.supersonic_share.toFixed(3),
+  phases: route.phases.map(p => ({ phase: p.phase, minutes: +p.minutes.toFixed(1), distance_nmi: +(p.km / NMI).toFixed(1) })), points: legs(),
 }, null, 1));
 $('link').onclick = async () => {
   remember();
@@ -387,8 +429,8 @@ $('print').onclick = () => print();
 // The address holds the plan, so a link brings it back.
 let planHash = '#plan';
 function remember() {
-  const q = new URLSearchParams({ route: shown.stops.map(a => a.code).join('-'), leave: iso(engine.times[shown.dep]), alt: shown.alt, wave: shown.wave });
-  planHash = `#${q}`.replaceAll('%3A', ':');
+  const q = new URLSearchParams({ route: shown.stops.map(a => a.code).join('-'), leave: iso(engine.times[shown.dep]), alt: shown.alt, wave: shown.wave, craft: planes.toLink(shown.craft) });
+  planHash = `#${q}`.replaceAll('%3A', ':').replaceAll('%2C', ',');
   document.querySelectorAll('a[href^="#"]:not([href="#methods"])').forEach(a => { if (a.dataset.page || a.className === 'name') a.href = planHash; });
   if (location.hash !== '#methods') try { history.replaceState(null, '', planHash); } catch { /* not allowed in some viewers */ }
 }
@@ -397,10 +439,15 @@ function recall() {
   const q = new URLSearchParams(location.hash.slice(1));
   let note = '';
   const stops = (q.get('route') || '').split('-').map(airport);
-  if (stops.length > 1 && stops.length < 4 && stops.every(Boolean) && stops.every((a, i) => !i || a !== stops[i - 1])) s.stops = stops;
+  if (stops.length > 1 && stops.length < MOST + 3 && stops.every(Boolean) && stops.every((a, i) => !i || a !== stops[i - 1])) s.stops = stops;
   else if (q.get('route')) note = 'The route in this link could not be read. ';
   const within = (k, lo, hi, step) => { const v = +q.get(k); return v >= lo && v <= hi ? Math.round(v / step) * step : null; };
   s.alt = within('alt', 30e3, 60e3, 1000) ?? s.alt;
+  if (q.get('craft')) {
+    const c = planes.fromLink(q.get('craft'));
+    if (c) s.craft = c; else note += 'The aircraft in this link could not be read. ';
+    showCraft(s.craft);
+  }
   s.wave = within('wave', 100, 500, 10) ?? s.wave;
   s.dep = Math.max(0, engine.times.findIndex(t => t >= Date.now() - 18e5));
   if (saved) s.dep = Math.min(6, engine.times.length - 1);
@@ -434,16 +481,28 @@ const later = f => { if (!due) requestAnimationFrame(() => { const g = due; due 
 $('airports').innerHTML = airports.map(a => `<option value="${a.label}">${a.name}</option>`).join('');
 $('heading').innerHTML = '<option value="route">along the route</option>' + POINTS.map((p, i) => `<option value="${i * 45}">${p}</option>`).join('');
 $('form').onsubmit = e => e.preventDefault();
-for (const id of ['from', 'to', 'via']) $(id).onchange = () => {
+const showCraft = planes.setup(c => { s.craft = c; showCraft(c); plan(); });
+showCraft(s.craft);
+$('ready').innerHTML = '<option value="">a ready-made route</option>' + readyRoutes();
+$('ready').onchange = e => {
+  if (!e.target.value) return;
+  s.stops = e.target.value.split('-').map(airport);
+  writeStops();
+  newPath();
+};
+$('add-stop').onclick = () => addVia().focus();
+function readForm() {
   const stops = readStops();
   if (!stops) return;
   s.stops = stops;
   writeStops();
   newPath();
-};
+}
+$('from').onchange = $('to').onchange = readForm;
 $('swap').onclick = () => {
-  [$('from').value, $('to').value] = [$('to').value, $('from').value];
-  $('from').onchange();
+  const boxes = [$('from'), ...$('vias').querySelectorAll('input'), $('to')], words = boxes.map(b => b.value).reverse();
+  boxes.forEach((b, i) => { b.value = words[i]; });
+  readForm();
 };
 $('dep').oninput = e => { s.dep = +e.target.value; controls(); later(() => plan()); };
 $('alt').oninput = e => { s.alt = +e.target.value; controls(); later(() => plan()); };
