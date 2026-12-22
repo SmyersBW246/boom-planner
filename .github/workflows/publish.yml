@@ -1,0 +1,32 @@
+# Puts the site and a fresh forecast online. Off until launch is approved: it
+# runs only by hand, and stops unless PUBLISH is set to "yes" in the repository's
+# variables. For live forecasts, uncomment the schedule. GFS runs start at 00, 06,
+# 12 and 18 UTC and are ready about four hours later.
+name: publish
+on:
+  workflow_dispatch:
+  # schedule:
+  #   - cron: '40 4,10,16,22 * * *'
+permissions:
+  contents: read
+concurrency: publish
+jobs:
+  publish:
+    if: vars.PUBLISH == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: rustup target add wasm32-unknown-unknown
+      - run: npm ci
+      - run: cargo build --release -p boom-ingest
+      - run: npm run web
+      - run: node tools/test-web.mjs
+      - run: target/release/boom-ingest dist/web/forecast
+      - run: npx --yes wrangler@4 deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

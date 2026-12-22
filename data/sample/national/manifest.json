@@ -1,0 +1,28 @@
+{
+ "format": 1,
+ "hours": [
+  {
+   "bytes": 458415,
+   "file": "f008.bpg",
+   "time": "2026-12-22T02:00"
+  },
+  {
+   "bytes": 457926,
+   "file": "f009.bpg",
+   "time": "2026-12-22T03:00"
+  },
+  {
+   "bytes": 457984,
+   "file": "f010.bpg",
+   "time": "2026-12-22T04:00"
+  },
+  {
+   "bytes": 459615,
+   "file": "f011.bpg",
+   "time": "2026-12-22T05:00"
+  }
+ ],
+ "made": "2026-12-22T02:03",
+ "model": "NOAA GFS 0.25 degree, sampled every 0.5 degree",
+ "run": "2026-12-21T18:00"
+}

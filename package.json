@@ -4,8 +4,10 @@
   "type": "module",
   "scripts": {
     "build": "cargo build --release -p boom-web --target wasm32-unknown-unknown && node tools/build.mjs",
+    "web": "cargo build --release -p boom-web --target wasm32-unknown-unknown && node tools/web.mjs",
+    "serve": "node tools/serve.mjs",
     "map": "node tools/map.mjs",
-    "test": "node tools/test.mjs"
+    "test": "node tools/test.mjs && node tools/test-web.mjs"
   },
   "devDependencies": {
     "@fontsource/b612": "^5.3.1",

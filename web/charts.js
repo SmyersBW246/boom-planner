@@ -77,7 +77,7 @@ export function column(spot, speedKt) {
   const X = scale(lo, hi, L, R), Y = scale(0, spot.cruise_m * FT / 1e3, B, T);
   let b = '';
   for (const t of ticks(0, 60, 10)) if (Y(t) >= T - 1) b += rule(L, Y(t), R, Y(t)) + text(L - 8, Y(t) + 4, t ? t + 'k' : '0', 'text-anchor="end"');
-  for (const t of ticks(lo, hi, hi - lo > 220 ? 100 : 50)) b += text(X(t), B + 18, int(t), 'text-anchor="middle"');
+  for (const t of ticks(lo, hi, hi - lo > 220 ? 100 : hi - lo > 110 ? 50 : 20)) b += text(X(t), B + 18, int(t), 'text-anchor="middle"');
   b += text(0, 12, 'Height, ft') + text(R, H - 2, 'Knots over the ground', 'text-anchor="end"');
   const ground = Y(spot.ground_m * FT / 1e3);
   if (B - ground > 1) b += `<rect x="${L}" y="${ground}" width="${R - L}" height="${B - ground}" fill="#c6d2e8"/>`;
@@ -121,7 +121,7 @@ export function altitudes(spot, now) {
   const X = scale(lo, hi, L, R), Y = scale(30e3, 60e3, B, T);
   let b = '';
   for (const t of ticks(30, 60, 10)) b += rule(L, Y(t * 1e3), R, Y(t * 1e3)) + text(L - 8, Y(t * 1e3) + 4, t + 'k', 'text-anchor="end"');
-  for (const t of ticks(lo, hi, hi - lo > 0.3 ? 0.1 : 0.05)) b += text(X(t), B + 18, t.toFixed(2), 'text-anchor="middle"');
+  for (const t of ticks(lo, hi, hi - lo > 0.3 ? 0.1 : hi - lo > 0.12 ? 0.05 : 0.02)) b += text(X(t), B + 18, t.toFixed(2), 'text-anchor="middle"');
   b += text(0, 12, 'Altitude, ft') + text(R, H - 2, 'Limit, Mach', 'text-anchor="end"');
   b += `<path d="${line(pts.map(p => [X(p[1]), Y(p[0])]))}" fill="none" stroke="${BLUE}" stroke-width="2.5" stroke-linejoin="round"/>`;
   if (spot.limit.buffered != null) b += `<circle cx="${X(spot.limit.buffered)}" cy="${Y(now)}" r="7" fill="#d63f17" stroke="#fff" stroke-width="2"/>`;

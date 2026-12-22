@@ -179,6 +179,9 @@ function drawTrip() {
   chart.table(route, m => utcTime(+date(route.depart) + m * 6e4));
 }
 
+/** A Mach number to three decimals, rounded down. */
+const fine = m => `Mach ${(Math.floor(m * 1000 + 1e-6) / 1000).toFixed(3)}`;
+
 async function newPoint() {
   const p = route.points[s.i], mine = job;
   const got = await engine.answer({ op: 'spot', i: s.i, hour: p.hour, alt_ft: s.alt, signal_m: metres(), heading: p.limit.heading });
@@ -193,7 +196,7 @@ async function newPoint() {
     $('point-wind').textContent = `That is ${int(kt)} knots over the ground. ` + (w < 5 ? 'There is almost no wind along the path.'
       : l.headwind_kt < 0 ? `${article(w)} ${int(w)} knot tailwind already carries the aircraft, which leaves less room to go faster.`
         : `${article(w)} ${int(w)} knot headwind slows it over the ground, which allows a higher Mach number.`);
-    const hold = l.buffered - MISS, fine = m => `Mach ${(Math.floor(m * 1000 + 1e-6) / 1000).toFixed(3)}`;
+    const hold = l.buffered - MISS;
     $('point-care').textContent = `Short forecasts were within ${MISS.toFixed(3)} Mach of balloon measurements 95% of the time. ${hold > 1 ? `Planning for ${fine(hold)} leaves room for that.` : 'Allowing for that leaves no supersonic speed here.'} With no safety margin above the ground at all, the edge is ${fine(l.offtrack)}.`;
   } else {
     $('point-limit').textContent = 'No supersonic speed is quiet here';
@@ -207,11 +210,11 @@ async function newPoint() {
 
 async function tryMach() {
   const l = spot.limit, p = route.points[s.i], here = spot;
-  const m = Math.min(1.5, Math.max(1.001, s.mach ?? Number(down(l.buffered ?? 1))));
+  const m = Math.min(1.5, Math.max(1.001, s.mach ?? Math.floor((l.buffered ?? 1) * 1000 + 1e-6) / 1000));
   const ray = await engine.answer({ op: 'ray', i: s.i, hour: p.hour, alt_ft: s.alt, signal_m: metres(), heading: l.heading, mach: m });
   if (here !== spot) return;
   $('mach').value = m;
-  $('mach-out').value = `Mach ${m.toFixed(3).replace(/0$/, '')}`;
+  $('mach-out').value = fine(m);
   $('mach-reset').disabled = s.mach == null;
   const who = place?.over ? place.name : 'the ground';
   let words;
@@ -340,7 +343,7 @@ const legs = () => route.points.map(p => ({
   track_deg: +p.track.toFixed(1), ground_ft: Math.round(p.ground_m * 3.28084),
   quiet_limit_mach: p.limit.buffered > 1 ? +(Math.floor(p.limit.buffered * 1000) / 1000).toFixed(3) : null,
   edge_without_margin_mach: p.limit.offtrack > 1 ? +(Math.floor(p.limit.offtrack * 1000) / 1000).toFixed(3) : null,
-  mach_flown: +p.flown.toFixed(3), ground_speed_kt: Math.round(p.ground_speed_kt), headwind_kt: Math.round(p.limit.headwind_kt),
+  mach_flown: +(Math.floor(p.flown * 1000 + 1e-6) / 1000).toFixed(3), ground_speed_kt: Math.round(p.ground_speed_kt), headwind_kt: Math.round(p.limit.headwind_kt),
 }));
 $('csv').onclick = () => {
   const rows = legs(), cell = v => /[",\n]/.test(v ?? '') ? `"${String(v).replaceAll('"', '""')}"` : v ?? '';

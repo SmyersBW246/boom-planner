@@ -1,6 +1,7 @@
 //! Makes the website's weather files from NOAA's GFS forecast.
 //!
 //! boom-ingest OUT_DIR [--hours 48] [--run YYYYMMDDHH] [--source nomads|s3]
+//! boom-ingest ask DIR JSON...
 //!
 //! NOMADS cuts out the country before sending it (about 4 MB an hour). The
 //! open data bucket on S3 sends whole-globe fields (about 75 MB an hour) and
@@ -8,9 +9,10 @@
 use boom_core::{Buffer, Column, Profile, FT};
 use boom_data::grid::{field, stamp, Hour, CELLS, COLS, FIELDS, LEVELS, NORTH, ROWS, STEP, WEST};
 use grib::LatLons;
-use flate2::{write::GzEncoder, Compression};
-use serde_json::json;
-use std::io::Write;
+use boom_data::planner::Planner;
+use flate2::{read::GzDecoder, write::GzEncoder, Compression};
+use serde_json::{json, Value};
+use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, ExitCode};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -269,6 +271,30 @@ fn run() -> Res<()> {
     Ok(())
 }
 
+/// `boom-ingest ask DIR JSON...`: the site's answers to raw questions about a
+/// downloaded forecast, one per line, for checking the page against.
+fn ask(args: &[String]) -> Res<()> {
+    let (dir, questions) = args.split_first().ok_or("usage: boom-ingest ask DIR JSON...")?;
+    let open = |p: &Path| std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()));
+    let mut planner = Planner::new();
+    planner.add_terrain(&open(Path::new("web/data/terrain.bin"))?)?;
+    let manifest: Value = serde_json::from_slice(&open(&Path::new(dir).join("manifest.json"))?).map_err(|e| e.to_string())?;
+    let hours = manifest["hours"].as_array().ok_or("no hours in the manifest")?;
+    for (k, h) in hours.iter().enumerate() {
+        let packed = open(&Path::new(dir).join(h["file"].as_str().ok_or("an hour has no file")?))?;
+        let mut b = Vec::new();
+        GzDecoder::new(&packed[..]).read_to_end(&mut b).map_err(|e| e.to_string())?;
+        if k == 0 {
+            planner.call(&json!({ "op": "forecast", "first": Hour::decode(&b)?.valid, "count": hours.len() }).to_string());
+        }
+        planner.add_hour(&b)?;
+    }
+    for q in questions {
+        println!("{}", planner.call(q));
+    }
+    Ok(())
+}
+
 /// `boom-ingest check`: how far the site's half-degree grid is from the full
 /// quarter-degree forecast, at the points in the middle of each square, where
 /// the difference is largest. Also the cost of the coarser height step.
@@ -326,8 +352,13 @@ fn compare() -> Res<()> {
 }
 
 fn main() -> ExitCode {
-    let check = std::env::args().nth(1).as_deref() == Some("check");
-    match if check { compare() } else { run() } {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let done = match args.first().map(String::as_str) {
+        Some("ask") => ask(&args[1..]),
+        Some("check") => compare(),
+        _ => run(),
+    };
+    match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => { eprintln!("boom-ingest: {e}"); ExitCode::FAILURE }
     }

@@ -19,4 +19,5 @@ jobs:
       - run: cargo build --release -p boom-cli
       - run: npm ci
       - run: npm run build
+      - run: npm run web
       - run: npm test

@@ -4,6 +4,7 @@ import { WASM, TERRAIN, WORKER } from 'names';
 const LIMIT = 30000;
 async function get(url, options) {
   const r = await fetch(url, { signal: AbortSignal.timeout(LIMIT), ...options });
+  if (r.status === 404 && url.startsWith('forecast/')) throw new Error('A newer forecast has replaced this one. Reload the page to use it');
   if (!r.ok) throw new Error(`${url} did not load (${r.status})`);
   return r;
 }
