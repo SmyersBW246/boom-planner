@@ -9,6 +9,7 @@ pub mod boom;
 pub mod cutoff;
 pub mod rays;
 pub mod route;
+pub mod secondary;
 
 pub use atmosphere::{Level, Profile, ProfileError};
 pub use cutoff::{Buffer, Column, Limit};

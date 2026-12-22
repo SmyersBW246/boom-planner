@@ -75,6 +75,49 @@ struct Node {
     w: (f64, f64),
 }
 
+/// Where a ray turns back up, and the wave it carries there.
+struct Turn {
+    /// First node below the turn.
+    node: usize,
+    /// Horizontal slowness, s/m.
+    s: (f64, f64),
+    /// Pressure times the square root of the vertical slowness, which stays
+    /// finite at the turn. Not doubled by the ground.
+    strength: f64,
+    duration: f64,
+}
+
+/// What reaches the ground under a boom that turned back up.
+#[derive(Clone, Copy, Debug)]
+pub struct Rumble {
+    /// Highest pressure at the ground, Pa, with reflection.
+    pub pressure: f64,
+    /// Height of the turn above the ground, m.
+    pub clear: f64,
+    /// Length of the boom that turned, s.
+    pub duration: f64,
+}
+
+/// Airy function Ai for x >= 0.
+fn airy(x: f64) -> f64 {
+    if x > 5.0 {
+        let z = 2.0 / 3.0 * x.powf(1.5);
+        let tail = 1.0 - 5.0 / (72.0 * z) + 385.0 / (10_368.0 * z * z);
+        return (-z).exp() / (2.0 * std::f64::consts::PI.sqrt() * x.powf(0.25)) * tail;
+    }
+    let (mut f, mut g) = (1.0, x);
+    let (mut df, mut dg) = (1.0, x);
+    let c = x * x * x;
+    for n in 1..40 {
+        let m = 3.0 * n as f64;
+        df *= c / (m * (m - 1.0));
+        dg *= c / (m * (m + 1.0));
+        f += df;
+        g += dg;
+    }
+    0.355_028_053_887_817_2 * f - 0.258_819_403_792_806_8 * g
+}
+
 /// The air below the aircraft, from the aircraft down.
 pub struct Path {
     nodes: Vec<Node>,
@@ -122,13 +165,73 @@ impl Path {
     /// D = |dX/dphi x track| per metre flown and
     /// P^2 q^(1/2) D / (rho a^2 k^2) stays constant.
     pub fn ray(&self, heading: f64, mach: f64, phi: f64, source: f64) -> Ground {
+        self.follow(heading, mach, phi, source).unwrap_or(Ground::Misses)
+    }
+
+    /// The part of the sound under the aircraft that leaks below the height
+    /// where its ray turns. None when the ray lands or cannot be followed.
+    ///
+    /// Below the turn each frequency w fades as an Airy function of
+    /// (1.5 w S)^(2/3), where S adds up how far the air is from carrying the
+    /// wave, so only the deepest part of an N-wave gets through. Linear
+    /// theory: Haglund and Kane (NASA CR-2417) found it too low far below
+    /// the turn.
+    pub fn rumble(&self, heading: f64, mach: f64, craft: Aircraft) -> Option<Rumble> {
+        let source = craft.shape_factor(mach, self.p0, 0.0)? * craft.length.powf(0.75);
+        let turn = self.follow(heading, mach, 0.0, source).err()??;
+        let short = |n: &Node| {
+            let k = (1.0 - dot(n.w, turn.s)) / n.a;
+            (dot(turn.s, turn.s) - k * k).max(0.0).sqrt()
+        };
+        let (mut fade, mut thick) = (0.0, 0.0);
+        for pair in self.nodes[turn.node - 1..].windows(2) {
+            let (a, b) = (short(&pair[0]), short(&pair[1]));
+            let dz = pair[0].z - pair[1].z;
+            fade += 0.5 * (a + b) * dz;
+            thick += if a.max(b) > 0.0 { dz } else { 0.0 };
+        }
+        if fade <= 0.0 {
+            return None;
+        }
+        let (edge, last) = (&self.nodes[turn.node], &self.nodes[self.nodes.len() - 1]);
+        // Slope of an even layer with the same thickness and the same fade.
+        let slope = (1.5 * fade).powi(2) / thick.powi(3);
+        let pi = std::f64::consts::PI;
+        let scale = REFLECTION * 2.0 * pi.sqrt() * turn.strength * slope.powf(-1.0 / 6.0)
+            * (last.rho / edge.rho).sqrt();
+        // Add up the frequencies of an N-wave, a quarter turn of phase at
+        // the turn split between the two ways through it.
+        const PARTS: usize = 400;
+        let half = 0.5 * turn.duration;
+        let highest = (200.0 / half).min(12.0 / fade);
+        let dw = highest / PARTS as f64;
+        let parts: Vec<(f64, f64)> = (0..PARTS)
+            .map(|i| {
+                let w = (i as f64 + 0.5) * dw;
+                let x = w * half;
+                let wave = 2.0 / half * (x.sin() / (w * w) - half * x.cos() / w);
+                (w, wave * w.powf(1.0 / 6.0) * airy((1.5 * w * fade).powf(2.0 / 3.0)) * dw / pi)
+            })
+            .collect();
+        let long = half + 3.0 * fade;
+        let peak = (-100..=100)
+            .map(|i| {
+                let t = long * i as f64 / 100.0;
+                parts.iter().map(|&(w, p)| -p * (w * t + 0.25 * pi).sin()).sum::<f64>().abs()
+            })
+            .fold(0.0, f64::max);
+        Some(Rumble { pressure: scale * peak, clear: edge.z - last.z, duration: turn.duration })
+    }
+
+    /// The ray to the ground, or where it turned back.
+    fn follow(&self, heading: f64, mach: f64, phi: f64, source: f64) -> Result<Ground, Option<Turn>> {
         let top = &self.nodes[0];
         let h = unit(heading);
         let right = (h.1, -h.0);
         let (sin, cos) = phi.to_radians().sin_cos();
         let beta = (mach * mach - 1.0).sqrt();
         if beta.is_nan() || beta <= 0.0 || cos <= 0.0 {
-            return Ground::Misses;
+            return Err(None);
         }
         let c = beta / mach;
         let n = (h.0 / mach + c * sin * right.0, h.1 / mach + c * sin * right.1);
@@ -166,11 +269,18 @@ impl Path {
 
         let (mut side, mut tube, mut age) = (0.0, 0.0, 0.0);
         let (mut r1, mut b1) = (r0, strength(top, r0, d0));
-        for pair in self.nodes.windows(2) {
+        // Area under the front half of the F-function, from K_S.
+        let front = (source * (GAMMA + 1.0).sqrt() / (2f64.powf(0.25) * GAMMA)).powi(2);
+        let length = |age: f64| 2.0 * (2.0 * front * age).sqrt() * k0 / mach;
+        for (i, pair) in self.nodes.windows(2).enumerate() {
             let (up, down) = (&pair[0], &pair[1]);
             let r2 = root(down.a, down.w);
             if r2 <= 0.0 {
-                return Ground::Misses;
+                if age <= 0.0 {
+                    return Err(None);
+                }
+                let strength = b1 * r1.sqrt() / (top.z - up.z).sqrt() * (2.0 * front / age).sqrt();
+                return Err(Some(Turn { node: i + 1, s, strength, duration: length(age) }));
             }
             let dz = up.z - down.z;
             let a = 0.5 * (up.a + down.a);
@@ -181,26 +291,27 @@ impl Path {
             side += x * one;
             tube += y * one - xk * one / (r1 * r2);
             if tube <= 0.0 {
-                return Ground::Focus;
+                return Ok(Ground::Focus);
             }
             let (z1, z2) = (top.z - up.z, top.z - down.z);
             let b2 = strength(down, r2, tube / z2);
+            // Pressure grows as the ray flattens, like r^(-1/2), which this
+            // average follows exactly.
+            let mean = (b1 * r1.sqrt() + b2 * r2.sqrt()) / (r1.sqrt() + r2.sqrt());
             let k = slow(a, w);
-            age += 0.5 * (GAMMA + 1.0) * mach / k0 * 0.5 * (b1 + b2) * 2.0 * (z2.sqrt() - z1.sqrt()) * k * k
+            age += 0.5 * (GAMMA + 1.0) * mach / k0 * mean * 2.0 * (z2.sqrt() - z1.sqrt()) * k * k
                 / (0.5 * (up.rho + down.rho) * a * a)
                 * 2.0 / (r1 + r2);
             (r1, b1) = (r2, b2);
         }
         let last = &self.nodes[self.nodes.len() - 1];
-        // Area under the front half of the F-function, from K_S.
-        let front = (source * (GAMMA + 1.0).sqrt() / (2f64.powf(0.25) * GAMMA)).powi(2);
-        Ground::Hits(Boom {
+        Ok(Ground::Hits(Boom {
             pressure: REFLECTION * b1 / (top.z - last.z).sqrt() * (2.0 * front / age).sqrt(),
-            duration: 2.0 * (2.0 * front * age).sqrt() * k0 / mach,
+            duration: length(age),
             side,
             spread: tube,
             angle: (r1 / slow(last.a, last.w)).asin().to_degrees(),
-        })
+        }))
     }
 
     /// Strongest boom on the ground and the strip it covers, for an aircraft
