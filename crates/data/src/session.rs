@@ -67,7 +67,7 @@ pub(crate) struct Settings {
 /// How far from the coast (m) a route point must be before booms are allowed.
 /// Points are up to 80 km apart, so between two such points the aircraft is
 /// always at least 160 km out. In the forecast looked at, 99% of booms strong
-/// enough to matter landed within about that far, at any speed over Mach 1.05
+/// enough to matter landed within about that far, at Mach 1.1 and above
 /// (results/reach-check.json). `flight` then checks each flight's own booms.
 pub(crate) const KEEP: f64 = 200_000.0;
 

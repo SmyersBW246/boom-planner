@@ -1,4 +1,4 @@
-//! The website's planner: any route in the contiguous United States, using a
+//! The website's planner: any route on Earth, using a
 //! saved forecast instead of a weather service.
 //!
 //! The page hands over forecast hours as it downloads them (`add_hour`), then
@@ -210,7 +210,7 @@ impl Planner {
         let mut points = Vec::new();
         for (pos, along, course) in path(&stops, n) {
             if self.grid().spot(pos.0, pos.1).is_none() {
-                return Err("this route leaves the area covered (24 to 53 N, 126 to 66 W)".into());
+                return Err("this route leaves the area of the forecast that is loaded".into());
             }
             let hours = (0..self.count)
                 .map(|k| match self.air(k) {

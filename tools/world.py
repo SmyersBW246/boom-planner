@@ -1,6 +1,7 @@
-"""Makes the world files: web/data/world-terrain.bin and web/data/land.bin.
+"""Makes the world files: world-terrain.bin, land.bin and people.bin in web/data.
 
 Usage: python tools/world.py GMTED_MX30_GRID_FOLDER NATURAL_EARTH_FOLDER
+       python tools/world.py people WORLDPOP_2020_1KM.tif
 Needs numpy, scipy, rasterio and pyshp.
 
 world-terrain.bin: highest ground in each tenth of a degree, 90 N down, from
@@ -12,6 +13,11 @@ included, units of 2 km rounded down, 255 for 510 km or more. Source: Natural
 Earth 1:10m land and minor islands (public domain). Any square of a twentieth
 of a degree that touches land counts as land, so distances come out short
 rather than long.
+
+people.bin: the same for the nearest tenth-degree square where at least
+SETTLED people live per square kilometre on average. Source: WorldPop 2020
+population counts, 1 km (CC BY 4.0). A village too small to reach that average
+over its square (about 1,200 people at the equator) is missed.
 """
 import sys
 from pathlib import Path
@@ -24,6 +30,7 @@ from rasterio.windows import Window
 from scipy.spatial import cKDTree
 
 R = 6371.0
+SETTLED = 10
 OUT = Path("web/data")
 
 
@@ -76,6 +83,34 @@ def land(folder):
     return on, n
 
 
+def people(path):
+    """Tenth-degree squares with SETTLED people or more per square kilometre on average."""
+    n = 10
+    on = np.zeros((180 * n, 360 * n), bool)
+    with rasterio.open(path) as f:
+        cell = f.transform.a
+        assert abs(cell * 120 - 1) < 1e-6 and abs(f.transform.e + cell) < 1e-12, f.transform
+        top, left = round((90 - f.transform.f) * 120), round((f.transform.c + 180) * 120)
+        print("people file:", f.width, "x", f.height, "starts", top, left, "cells in from 90 N 180 W; empty value", f.nodata)
+        total = 0
+        for r in range(180 * n):
+            # Rows of the file under this row of squares, with nobody where the file has nothing.
+            a, b = r * 12 - top, r * 12 - top + 12
+            lo, hi = max(a, 0), min(b, f.height)
+            if lo >= hi:
+                continue
+            rows = f.read(1, window=((lo, hi), (0, f.width))).astype(float)
+            rows[~(rows > 0)] = 0
+            total += rows.sum()
+            line = np.zeros(360 * 120)
+            use = min(f.width, 360 * 120 - left) if left >= 0 else 0
+            line[left:left + use] = rows.sum(0)[:use]
+            area = (R * np.radians(1 / n)) ** 2 * np.cos(np.radians(90 - (r + .5) / n))
+            on[r] = line.reshape(360 * n, 12).sum(1) >= SETTLED * area
+    print("people counted:", round(total / 1e6), "million; squares marked", on.sum())
+    return on, n
+
+
 def distances(on, n, name):
     """Distance from every quarter degree to the nearest marked square."""
     # Only squares on an edge can be nearest to a place outside.
@@ -100,6 +135,19 @@ def at(units, lat, lon):
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "people":
+        on, n = people(sys.argv[2])
+        d = distances(on, n, "people.bin")
+        w = np.cos(np.radians(90 - np.arange(721) / 4))[:, None]
+        dry = np.frombuffer((OUT / "land.bin").read_bytes(), np.uint8).reshape(721, 1440) == 0
+        dry = dry.copy()
+        dry[600:] = False  # leave out Antarctica
+        print("land outside Antarctica 200 km or more from where people live:", round(float((w * dry * (d >= 100)).sum() / (w * dry).sum()) * 100, 1), "%")
+        for name, lat, lon in (("Sahara", 23, 10), ("Alice Springs", -23.75, 133.75), ("Great Victoria Desert", -29, 128), ("Kansas", 38.5, -99),
+                               ("Nevada", 39, -117), ("Nunavut", 65, -100), ("Siberia", 66, 105), ("Amazon", -5, -66), ("Antarctica", -80, 90),
+                               ("Mongolia", 44, 105), ("mid Atlantic", 45, -35)):
+            print(name, at(d, lat, lon), "km")
+        sys.exit()
     terrain(sys.argv[1])
     on, n = land(Path(sys.argv[2]))
     d = distances(on, n, "land.bin")
