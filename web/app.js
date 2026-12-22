@@ -307,7 +307,7 @@ function boomWords() {
   const c = route.coast, open = part(p => p.open && p.flown > 1), empty = shown.land === 'empty';
   $('coast-say').textContent = open < 1 || !c.boom_km ? ''
     : `Over ${empty ? 'open sea and empty land' : 'open sea'} it flies as fast as the aircraft can, and the boom lands ${empty ? 'where almost nobody lives' : 'on the water'}. ` + (c.over_km > 0 ? `For ${miles(c.over_km)} nautical miles of the flight a boom could reach ${empty ? 'people' : 'land'}, so this plan needs a change of route or altitude.`
-      : `Booms of 0.11 lb/ft² or more, the limit the FAA proposes, land up to ${miles(c.boom_km)} nautical miles from the aircraft. Where the page checked, about every 20 miles, they stop at least ${miles(Math.floor(c.room_km))} short of ${empty ? 'the nearest town or village on our population map' : 'the nearest land'}. Weaker ones can go farther.`);
+      : `Booms of 0.11 lb/ft² or more, the limit the FAA proposes, land up to ${miles(c.boom_km)} nautical miles from the aircraft. Where the page checked, about every 20 miles, they stop at least ${miles(Math.floor(c.room_km))} nautical miles short of ${empty ? 'the nearest town or village on our population map' : 'the nearest land'}. Weaker ones can go farther.`);
   const land = part(p => overLand(p) && p.flown > 1);
   $('law').textContent = land < 1 ? '' : `This plan is supersonic over land for ${miles(land)} nautical miles. The United States and Canada do not allow civil aircraft to do that today without special permission, even without a boom on the ground, and many other countries have similar bans. To see the flight without it, set “Over land” to “Stay below Mach 1”.`;
 }
