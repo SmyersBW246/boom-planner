@@ -40,7 +40,7 @@
 | 2026-12-22 | The chance of no boom is not lowered for bent paths, and the page warns when the faster margin is on | With the safer margin no boom landed on 118 bent flights. With the faster one 3 of 106 had a boom, too few to set a new figure |
 | 2026-12-22 | Every path is scored by the same flight calculation the page shows, and gains under a minute are not offered | A rough search score could promise time the real flight does not save |
 | 2026-12-22 | The altitude comparison and the ordinary airliner always use the shortest path | They stay the same whether or not the path is bent |
-| 2026-12-22 | The rumble is worked out by linear theory and shown beside the range NASA measured | No simple formula matches the flight tests at every distance, and hiding either one would mislead |
+| 2026-12-22 | The page gives the rumble range measured under fighters first and linear theory second | The theory is too low with one buffer of room or more, and hiding either one would mislead |
 | 2026-12-22 | Secondary booms are traced as rays through weather that changes in all three directions | In air that is the same everywhere a flight below its cutoff cannot send one back, so a layered model would always answer none |
 | 2026-12-22 | Rumble and secondary booms are shown for information and do not lower the planned limit | Both are rough, and NASA's PCBoom may give a better check in January |
 | 2026-12-22 | The upper air is one extra file of about 110 KB for a day | The winds that return the sound are smooth, so a 2 degree grid every 6 hours is enough |

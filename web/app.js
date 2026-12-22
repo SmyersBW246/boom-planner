@@ -442,7 +442,7 @@ function pressureWords(boom) {
   return `From an airliner like Concorde that is about ${boom.psf.toFixed(1)} lb/ft² of pressure at its strongest, along a strip ${miles} miles wide. The FAA proposes to allow 0.11.`;
 }
 
-const beyondAsk = (i, hour, heading, m) => ({ op: 'beyond', i, hour, heading, mach: m, alt_ft: shown.alt, signal_m: metres() });
+const beyondAsk = (i, hour, heading, m) => ({ op: 'beyond', i, hour, heading, mach: m, alt_ft: shown.alt, signal_m: metres(), low: !engine.manifest.upper });
 const psf = x => x < 0.01 ? 'under 0.01' : `about ${x.toFixed(2)}`;
 let beyondJob = 0;
 /** The rumble and the secondary booms at the speed being tried, worked out in the background. */
@@ -456,22 +456,26 @@ async function beyond(p, heading, m, lands) {
     const b = await engine.slow(beyondAsk(s.i, p.hour, heading, m), alive);
     if (!b || !alive()) return;
     $('beyond-say').textContent = `${lands ? '' : rumbleWords(b.rumble)}${returnWords(b.secondary)}`;
-    returns = b.secondary.flatMap(x => x.points);
+    returns = (b.secondary ?? []).flatMap(x => x.points);
     if (returns.length) drawMap(); else returns = null;
   } catch (e) {
     if (alive()) $('beyond-say').textContent = `The rumble and secondary booms could not be worked out. ${e.message}.`;
   }
 }
-/** Theory beside what flight tests measured at the same distance from the edge. */
+/** Lowest and highest rumble measured under fighters, by the room below the turn over the safety margin. */
+const measured = r => r < 1 ? [0.03, 0.35] : r < 2 ? [0.03, 0.21] : [0, 0.10];
+const range = ([a, b]) => a ? `${a.toFixed(2)} to ${b.toFixed(2)}` : `up to ${b.toFixed(2)}`;
+/** What flight tests measured with the same room, then the theory. */
 function rumbleWords(r) {
   if (!r) return '';
-  const seen = r.buffers == null ? '' : r.buffers >= 1 ? ' Fighters with this much room or more measured up to 0.10 in flight tests.' : ' Fighters this close measured 0.03 to 0.21 in flight tests.';
-  return `The rumble left on the ground is ${psf(r.psf)} lb/ft² by theory.${seen} The FAA proposes to allow 0.11. `;
+  const seen = r.buffers == null ? '' : `Fighters flown with this much room left ${range(measured(r.buffers))} lb/ft² of rumble on the ground in flight tests. `;
+  return `${seen}Theory gives ${psf(r.psf)} here${r.buffers >= 1 ? ', and it reads too low this far below the turning height' : ''}. The FAA proposes to allow 0.11. `;
 }
 function returnWords(list) {
-  if (!list.length) return 'No secondary boom comes back down from the upper air within about 500 miles.';
+  if (!list) return 'This forecast has no upper air, so secondary booms could not be checked.';
+  if (!list.length) return 'No secondary boom comes back down within about 500 miles.';
   const top = list.reduce((a, b) => b.psf > a.psf ? b : a), first = Math.min(...list.map(x => x.near_km));
-  return `Secondary booms also come back down, the nearest ${int(Math.round(first / 16.09344) * 10)} miles away. The strongest lands about ${Math.round(top.minutes)} minutes later at roughly ${top.psf.toFixed(1)} lb/ft², after turning back at ${int(Math.round(top.peak_m * 3.28084 / 5000) * 5000)} ft. The orange dots on the map show where they land. This is a rough estimate.`;
+  return `Secondary booms also come back down, the nearest ${int(Math.round(first / 16.09344) * 10)} miles away. The strongest lands about ${Math.round(top.minutes)} minutes later at ${top.psf < 0.01 ? 'under 0.01' : `roughly ${top.psf.toFixed(top.psf < 0.15 ? 2 : 1)}`} lb/ft², after turning back at ${int(Math.round(top.peak_m * 3.28084 / 5000) * 5000)} ft${top.peak_m < 25000 ? ', where the jet stream bent it down' : ''}. The orange dots on the map show where they land. This is a rough estimate.`;
 }
 
 let routeJob = 0;
@@ -484,18 +488,22 @@ async function beyondRoute() {
   if (!fast.length) return;
   const n = Math.min(PLACES, fast.length), places = Array.from({ length: n }, (_, k) => fast[Math.floor((k + 0.5) * fast.length / n)]);
   out.textContent = 'Checking the flight for rumble and secondary booms.';
-  let loud = 0, back = 0, over = 0;
+  let loud = 0, back = 0, over = 0, room = Infinity, high = true;
   try {
     for (const p of places) {
-      const b = await engine.slow(beyondAsk(p.i, p.hour, p.track, p.flown), alive);
+      const b = await engine.slow(beyondAsk(p.i, p.hour, p.limit.heading, p.flown), alive);
       if (!b || !alive()) return;
       loud = Math.max(loud, b.rumble?.psf ?? 0);
-      const most = Math.max(0, ...b.secondary.map(x => x.psf));
+      room = Math.min(room, b.rumble?.buffers ?? Infinity);
+      high &&= !!b.secondary;
+      const most = Math.max(0, ...(b.secondary ?? []).map(x => x.psf));
       if (most) back++;
       if (most > 0.11 || b.rumble?.psf > 0.11) over++;
     }
     const where = n > 1 ? `the ${n} places checked along the supersonic part` : 'the one place checked on the supersonic part';
-    out.textContent = `At ${where}, the rumble left on the ground is ${loud < 0.01 ? 'under 0.01' : `at most ${loud.toFixed(2)}`} lb/ft² by theory, and ${back ? `a secondary boom comes back down from ${back} of them` : 'no secondary boom comes back down'}. The FAA proposes to allow 0.11. Flight tests have measured more than the theory gives with this much room, up to 0.10 under fighters.${over ? ` The estimate is above that at ${over}.` : ''}`;
+    const above = !high ? 'secondary booms could not be checked, because this forecast has no upper air' : back ? `a secondary boom comes back down from ${back} of them` : 'no secondary boom comes back down';
+    const under = room < Infinity ? ` Where the boom turns back closest to the ground, fighters with the same room left ${range(measured(room))} lb/ft² of rumble in flight tests.` : '';
+    out.textContent = `At ${where}, ${above}.${under} Theory gives ${loud < 0.01 ? 'under 0.01' : `at most ${loud.toFixed(2)}`} for the rumble. The FAA proposes to allow 0.11.${over ? ` An estimate is above that at ${over}.` : ''}`;
   } catch (e) { if (alive()) out.textContent = `Rumble and secondary booms could not be checked. ${e.message}.`; }
 }
 

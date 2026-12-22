@@ -113,3 +113,24 @@ The last two rows cover only the flights that were bent, 118 and 106 of them.
 | Very long flights with several stops could run past the hours of forecast loaded | Left as it is. The three spare hours cover the flights this map allows |
 
 The review did not open the NASA jet's report or run the page in a browser.
+
+### Rumble and secondary booms
+
+| Check | Result |
+|---|---|
+| Rumble against 25 FaINT passes | Too low on all 19 with one buffer of room or more. Between a quarter and 1.6 times the measurement on the 6 with less |
+| Secondary boom ray in the 1979 FAA study | Time and turning height within 3%, distance within 4% |
+| Secondary boom pressure in the same weather | 0.2 to 0.4 psf from zero to peak. The study measured 0.11 to 0.20 on average from lowest to highest, so the estimate reads high |
+
+An independent review of the code, sources and wording followed.
+
+| Finding | What was done |
+|---|---|
+| The FaINT distances were read as height above the ground. They start one buffer up | Checked in the paper and fixed. The text had said the theory read high near the turn and matched halfway, which was wrong |
+| The page led with the theory where it is known to be too low | Fixed. The measured range comes first and the page says the theory reads low |
+| The whole-flight check used the ground track, and the panel for one place used the heading | Fixed. Both use the heading |
+| Only sound going straight down was used for the rumble, though sound to the side can turn back lower in a crosswind | Fixed. The strongest value within 60 degrees is used |
+| Without the upper air file the rumble was lost too | Fixed, with a test |
+| Sound that bounced off the ground and bent back in the jet stream was described as coming from the upper air | Fixed on the page and in the methods |
+
+The review did not check the FAA proposal, the 1979 study's numbers or the page in a browser.

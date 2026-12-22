@@ -26,7 +26,11 @@ impl Planner {
         }
         let (prof, c) = route.column(i, hour, s.altitude, Column::STEP)?;
         let air = self.hours.get(&hour).ok_or_else(|| format!("{MISSING} {hour}"))?;
-        let Some(upper) = &self.upper else { return Ok(json!({ "need": "upper" })) };
+        // A forecast without the upper air still has the rumble.
+        let low = q["low"] == true;
+        if self.upper.is_none() && !low {
+            return Ok(json!({ "need": "upper" }));
+        }
         let path = Path::new(prof, c.ground, c.cruise);
         // Clearance in units of the one that the quiet limit leaves.
         let quiet = c.limit(heading, s.buffer).mach_buffered.filter(|&m| m > 1.0)
@@ -34,6 +38,9 @@ impl Planner {
         let rumble = path.rumble(heading, mach, CRAFT).map(|r| json!({
             "psf": r.pressure / PSF, "seconds": r.duration, "clear_m": r.clear, "buffers": quiet.map(|q| r.clear / q),
         }));
+        let Some(upper) = self.upper.as_ref().filter(|_| !low) else {
+            return Ok(json!({ "rumble": rumble, "secondary": null }));
+        };
         let here = route.points[i].pos;
         let block = Block::new(HALF, COLUMNS, |east, north| {
             let pos = place(here, east, north);

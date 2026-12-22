@@ -168,17 +168,38 @@ impl Path {
         self.follow(heading, mach, phi, source).unwrap_or(Ground::Misses)
     }
 
-    /// The part of the sound under the aircraft that leaks below the height
-    /// where its ray turns. None when the ray lands or cannot be followed.
+    /// The strongest rumble at any angle to the side, with the least room any
+    /// of them has. None when the boom lands under the aircraft or beside it.
+    pub fn rumble(&self, heading: f64, mach: f64, craft: Aircraft) -> Option<Rumble> {
+        let mut top = self.rumble_at(heading, mach, 0.0, craft)?;
+        for i in (-12..=12).filter(|&i| i != 0) {
+            let phi = 5.0 * i as f64;
+            let source = craft.shape_factor(mach, self.p0, phi)? * craft.length.powf(0.75);
+            if self.follow(heading, mach, phi, source).is_ok() {
+                return None;
+            }
+            if let Some(r) = self.rumble_at(heading, mach, phi, craft) {
+                let clear = top.clear.min(r.clear);
+                if r.pressure > top.pressure {
+                    top = r;
+                }
+                top.clear = clear;
+            }
+        }
+        Some(top)
+    }
+
+    /// The part of the sound leaving at azimuth `phi` that leaks below the
+    /// height where its ray turns. None when it lands or cannot be followed.
     ///
     /// Below the turn each frequency w fades as an Airy function of
     /// (1.5 w S)^(2/3), where S adds up how far the air is from carrying the
     /// wave, so only the deepest part of an N-wave gets through. Linear
     /// theory: Haglund and Kane (NASA CR-2417) found it too low far below
     /// the turn.
-    pub fn rumble(&self, heading: f64, mach: f64, craft: Aircraft) -> Option<Rumble> {
-        let source = craft.shape_factor(mach, self.p0, 0.0)? * craft.length.powf(0.75);
-        let turn = self.follow(heading, mach, 0.0, source).err()??;
+    pub fn rumble_at(&self, heading: f64, mach: f64, phi: f64, craft: Aircraft) -> Option<Rumble> {
+        let source = craft.shape_factor(mach, self.p0, phi)? * craft.length.powf(0.75);
+        let turn = self.follow(heading, mach, phi, source).err()??;
         let short = |n: &Node| {
             let k = (1.0 - dot(n.w, turn.s)) / n.a;
             (dot(turn.s, turn.s) - k * k).max(0.0).sqrt()

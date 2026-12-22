@@ -469,6 +469,11 @@ fn what_lands_beyond_the_ordinary_boom() {
     late["hour"] = json!(9);
     assert_eq!(ask(&mut p, late)["need"], 9);
     assert_eq!(ask(&mut p, q(90.0, 1.3))["need"], "upper");
+    // Without that file the rumble can still be asked for alone.
+    let mut low = q(270.0, 1.01);
+    low["low"] = json!(true);
+    let low = ask(&mut p, low);
+    assert!(low["rumble"]["psf"].is_number() && low["secondary"].is_null(), "{low}");
     p.add_upper(&upper(60.0).encode().unwrap()).unwrap();
     // A strong wind aloft carries sound back down ahead of it, not behind.
     let east = ask(&mut p, q(90.0, 1.6));
