@@ -102,6 +102,7 @@ async function newPath() {
   error('');
   settle(false);
   path = null;
+  moved = false;
   compareJob++; // an unfinished comparison belongs to the old route
   try {
     const track = await engine.answer(q);
@@ -119,7 +120,7 @@ async function newPath() {
 const TOO_LATE = 'The forecast ends too soon for that departure, so the latest one that fits is shown.';
 /** A careful ground speed for this aircraft in km/h, with a headwind. */
 const pace = () => Math.min(650, Math.min(s.craft.subsonic, s.craft.top_mach) * 1000 - 250);
-let moved = false; // the departure was moved and the page has yet to say so
+let moved = false; // the departure was moved, said until another one is picked
 /** Keeps the departure early enough for the forecast to cover the flight. */
 function fitDeparture() {
   const last = Math.max(0, engine.times.length - 1 - Math.ceil(path.km / pace() + 0.5));
@@ -150,7 +151,6 @@ async function plan(mine = ++job) {
     shown = { stops: s.stops, dep: s.dep, alt: s.alt, wave: s.wave, craft: s.craft };
     settle(true);
     error(moved ? TOO_LATE : '');
-    moved = false;
     $('plan').setAttribute('aria-busy', 'false');
     usual();
     if (s.i < 0 || s.i >= route.points.length) s.i = startPoint();
@@ -393,6 +393,7 @@ $('grid').onclick = e => {
   [s.dep, s.alt] = b.dataset.at.split(',').map(Number);
   $('grid').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
   keepCompare = true;
+  moved = false;
   plan();
   $('headline').scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 };
@@ -520,7 +521,7 @@ $('swap').onclick = () => {
   boxes.forEach((b, i) => { b.value = words[i]; });
   readForm();
 };
-$('dep').oninput = e => { s.dep = +e.target.value; controls(); later(() => plan()); };
+$('dep').oninput = e => { moved = false; s.dep = +e.target.value; controls(); later(() => plan()); };
 $('alt').oninput = e => { s.alt = +e.target.value; controls(); later(() => plan()); };
 $('signal').oninput = e => { s.wave = +e.target.value; controls(); later(() => plan()); };
 $('heading').onchange = e => { s.heading = e.target.value; look(); };
