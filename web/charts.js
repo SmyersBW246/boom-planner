@@ -133,6 +133,6 @@ export function altitudes(spot, now) {
 
 /** The route as a table, one row for each point. */
 export function table(route, utc) {
-  const rows = route.points.map(p => `<tr><td>${int(p.km / NMI)}</td><td>${utc(p.minutes)}</td><td>${p.lat.toFixed(2)}, ${p.lon.toFixed(2)}</td><td>${int(p.track)}°</td><td>${p.limit.buffered > 1 ? down(p.limit.buffered) : 'none'}</td><td>${p.limit.offtrack > 1 ? down(p.limit.offtrack) : 'none'}</td><td>${p.flown.toFixed(3)}</td><td>${int(p.ground_speed_kt)}</td><td>${int(p.limit.headwind_kt)}</td></tr>`);
+  const rows = route.points.map(p => `<tr><td>${int(p.km / NMI)}</td><td>${utc(p.minutes)}</td><td>${p.lat.toFixed(2)}, ${p.lon.toFixed(2)}</td><td>${int(p.track)}°</td><td>${p.limit.buffered > 1 ? down(p.limit.buffered) : 'none'}</td><td>${p.limit.offtrack > 1 ? down(p.limit.offtrack) : 'none'}</td><td>${(Math.floor(p.flown * 1000 + 1e-6) / 1000).toFixed(3)}</td><td>${int(p.ground_speed_kt)}</td><td>${int(p.limit.headwind_kt)}</td></tr>`);
   $('table').innerHTML = `<table><thead><tr><th>Nautical miles</th><th>Time, UTC</th><th>Position</th><th>Track</th><th>Quiet limit, Mach</th><th>Edge with no margin</th><th>Mach flown</th><th>Ground speed, kt</th><th>Headwind, kt</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }

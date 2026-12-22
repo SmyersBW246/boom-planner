@@ -2,13 +2,13 @@
 <p>An aircraft flying a little faster than sound can cruise without its boom reaching the ground. Air is usually warmer lower down, so sound travels faster there and the boom bends back up. The highest speed where this works is called the cutoff Mach number. It changes with the temperature and wind below the aircraft, and with the direction of flight. This tool works it out along a route across the contiguous United States.</p>
 
 <h2>What the quiet limit means</h2>
-<p>The quiet limit on this site is the fastest Mach number where the boom turns back at least one pressure wave length above the highest ground nearby, straight ahead and out to both sides. The pressure wave length can be changed because it depends on the aircraft. Below the turning height a faint rumble can still carry down.</p>
+<p>The quiet limit on this site is the fastest Mach number where the boom turns back at least one pressure wave length above the highest ground nearby, straight ahead of the aircraft. It is also never faster than the speed where sound heading off to one side would touch the ground. That side check has no added margin. The pressure wave length can be changed because it depends on the aircraft. Below the turning height a faint rumble can still carry down.</p>
 <p>Every limit is rounded down. The edge with no margin is the speed where the boom would just touch the ground.</p>
 
 <h2>How it is worked out</h2>
 <ul>
 <li>The forecast is sampled along the shortest path between the airports, at the time the aircraft passes each point.</li>
-<li>Temperature, humidity and wind from the ground to the cruise altitude give the speed of sound along each direction the boom leaves the aircraft.</li>
+<li>Temperature and wind from the ground to the cruise altitude give the speed of sound along each direction the boom leaves the aircraft. Humidity is left out, which lowers the limit slightly.</li>
 <li>The boom turns back where the speed of sound over the ground matches the speed of the wave. The tool finds the highest Mach number that keeps that height above the ground with the margin added.</li>
 <li>Where no quiet supersonic speed exists, the flight continues at Mach 0.95.</li>
 <li>The time saved compares cruise at the quiet limit with cruise at Mach 0.85 on the same path in the same wind.</li>
@@ -28,7 +28,7 @@
 <thead><tr><th>Check</th><th>Result</th></tr></thead>
 <tbody>
 <tr><td>NASA's published limits for 31 F-18 passes in the 2012 FaINT flight tests</td><td>Typical difference 0.006 Mach. The published limits barely changed over those days, so this checks the level and not every small swing.</td></tr>
-<tr><td>4,076 comparisons with 1,019 weather balloon soundings</td><td>95% within 0.028 Mach. These used short forecasts from the same NOAA model through another provider.</td></tr>
+<tr><td>4,076 comparisons with 1,019 weather balloon soundings</td><td>95% within 0.028 Mach. All were at 45,000 ft, with forecasts for the next few hours from the same NOAA model through another provider. Cases where the forecast or the balloon gave no supersonic speed are left out, and the half-degree spacing below adds its own error.</td></tr>
 <tr><td>Forecast spacing of half a degree against the full quarter degree</td><td>95% within 0.009 Mach. The largest difference was 0.038.</td></tr>
 <tr><td>Boom pressure in a worked example from NASA TP-1122</td><td>Within 4%. For Concorde at Mach 1.97 it reads high, 103 Pa against about 78 Pa measured.</td></tr>
 <tr><td>How the boom fades to each side, against a published result from PCBoom, NASA's boom program</td><td>Within 2% of the peak pressure for one F-18 case read off a graph. PCBoom itself has not been run here.</td></tr>

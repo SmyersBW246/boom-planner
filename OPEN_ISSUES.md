@@ -14,3 +14,4 @@ Things not settled, most important first.
 10. **Not read:** the IGRA product page and the Plotkin paper.
 11. **The national planner has never run on a real host.** The hosting files are written and only tested on this computer. The free plan's limits should be checked again before launch.
 12. **The national planner covers the lower 48 states only.** Routes near the edge can leave the forecast grid, and the page says so.
+13. **The check on sound heading off to one side has no added margin.** The quiet limit's margin is worked out for sound heading straight ahead.

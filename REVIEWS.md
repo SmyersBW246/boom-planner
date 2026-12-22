@@ -28,3 +28,17 @@ A separate reviewer, which had not worked on the code, read everything, wrote it
 While checking these fixes I used up the weather service's hourly allowance. The command line waited without saying anything; it now shows the reason and stops. The page now says whether to wait a minute or an hour.
 
 After the change the studies were run again. In 13,188 balloon limits, due east and due west, the off-track limit was never the lower one, so the year figures did not move. The forecast comparison moved slightly and still rounds to the same figures. The NASA comparison uses the limit with no margin and did not change.
+
+## Independent review of the national planner
+
+A separate reviewer, which had not worked on the code, read the national planner and recomputed parts of it. Its great circle distances matched on five routes, its limits matched on four, and it confirmed the wind direction, units and grid decoding. It did not use the page in a browser, compare the weather files with NOAA's own, or check flight times, boom pressure, the ray drawing, outside links or a real deploy.
+
+| Found | Fixed |
+|---|---|
+| A refused route left the old numbers under the new city names | The old results keep their own names and are greyed out until a new plan works |
+| Exports and shared links could mix new choices with old results | They use the choices behind the results on screen, and are off while those are out of date |
+| The method page said leaving out humidity was on the safe side | Humidity raises the limit slightly, so the page now says leaving it out lowers the limit |
+| "Margin on both sides" was wrong | The added margin covers sound heading straight ahead only, and the page says so |
+| The 0.028 Mach forecast error was given without its conditions | The page now says it is for 45,000 ft and the next few hours |
+| The table could round a flown Mach number up past its limit | It now rounds down |
+| The latest departure left too few forecast hours for a strong headwind | It now allows for 650 km/h over the ground, and says when a departure was moved |

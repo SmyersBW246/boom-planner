@@ -146,6 +146,9 @@ footer { padding: 1.6rem var(--side) 2rem; border-top: 1px solid var(--line); fo
   #swap { width: 2.5rem; height: 2.5rem; }
 }
 @media (prefers-reduced-motion: reduce) { #field { transition: none; } }
+/* Waits a moment, so quick changes do not flicker. */
+.result, .point { transition: opacity .15s; }
+.stale { opacity: .4; transition-delay: .35s; }
 @media print {
   body { background: #fff; font-size: 10pt; }
   .bar { background: none; color: var(--ink); padding-inline: 0; }

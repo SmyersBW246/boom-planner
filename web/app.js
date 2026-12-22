@@ -14,8 +14,10 @@ const s = { stops: [airport('DEN'), airport('JFK')], dep: 0, alt: 45000, wave: 3
 const engine = new Engine();
 let keepCompare = false; // a choice made in the comparison should not wipe it
 let path, route, spot, place, away = false, job = 0, looks = 0;
+let shown = null; // the choices behind the results on screen, which can differ from the form for a moment
+let fresh = false; // whether the results match the form
 const metres = () => s.wave === 300 ? 91.4 : s.wave / 3.28084;
-const ends = () => [s.stops[0], s.stops.at(-1)];
+const ends = () => [shown.stops[0], shown.stops.at(-1)];
 
 // Times are given in UTC, as in aviation, with the viewer's own time beside them.
 const UTC = { timeZone: 'UTC', hourCycle: 'h23', hour: '2-digit', minute: '2-digit' };
@@ -36,13 +38,20 @@ function usual() {
   if (last < Date.now()) return status(`This forecast ended ${utc(last)}. Newer data has not arrived.`, true);
   status(`NOAA forecast from ${utc(engine.run)}${age > 14 ? `, ${Math.round(age)} hours old` : ''}`, age > 14);
 }
+/** Results that no longer match the form are greyed out and cannot be exported. */
+function settle(ok) {
+  fresh = ok;
+  document.querySelectorAll('.result, .point').forEach(e => e.classList.toggle('stale', !ok));
+  for (const id of ['csv', 'json', 'link', 'print', 'mach', 'mach-reset']) $(id).disabled = !ok;
+}
 function fail(e) {
   const why = navigator.onLine === false ? 'You are offline, so the forecast could not be downloaded.' : /reach/.test(e.message) ? 'The forecast ends before this flight does. Choose an earlier departure.' : `${e.message}.`;
-  error(why);
+  error(fresh || !shown ? why : `${why.replace(/[^.]$/, '$&.')} The results below are still for ${shown.stops[0].city} to ${shown.stops.at(-1).city} at ${int(shown.alt)} ft, leaving ${utc(engine.times[shown.dep])}.`);
   $('plan').setAttribute('aria-busy', 'false');
   console.warn(e);
 }
 function error(words) {
+  words = words && words[0].toUpperCase() + words.slice(1);
   $('form-error').hidden = !words;
   $('form-error').textContent = words || '';
 }
@@ -72,17 +81,24 @@ function writeStops() {
 async function newPath() {
   const mine = ++job, q = { op: 'path', stops: s.stops.map(a => [a.lat, a.lon]) };
   error('');
-  s.i = -1;
+  settle(false);
+  path = null;
+  let late = false;
   compareJob++; // an unfinished comparison belongs to the old route
   try {
-    path = await engine.answer(q);
+    const track = await engine.answer(q);
+    if (mine !== job) return;
+    path = track;
+    s.i = -1;
     engine.slow(q).catch(() => {}); // the background copy needs the same track
     const water = map.landTest();
     away = path.points.some(p => !water(p[0], p[1]));
-    const last = Math.max(0, engine.times.length - 1 - Math.ceil(path.km / 880));
+    const last = Math.max(0, engine.times.length - 1 - Math.ceil(path.km / 650));
     $('dep').max = last;
+    late = s.dep > last;
     s.dep = Math.min(s.dep, last);
     await plan(mine);
+    if (late && fresh && mine === job) error('The forecast ends too soon for that departure, so the latest one that fits is shown.');
   } catch (e) { if (mine === job) fail(e); }
 }
 
@@ -90,6 +106,8 @@ async function newPath() {
 async function plan(mine = ++job) {
   const alive = () => mine === job;
   controls();
+  if (!path) return; // the airports have to work first
+  settle(false);
   if (!keepCompare) clearCompare();
   keepCompare = false;
   try {
@@ -104,6 +122,8 @@ async function plan(mine = ++job) {
     const r = await engine.answer({ op: 'route', hour: s.dep, alt_ft: s.alt, signal_m: metres(), reverse: false }, alive);
     if (!r || !alive()) return;
     route = r;
+    shown = { stops: s.stops, dep: s.dep, alt: s.alt, wave: s.wave };
+    settle(true);
     error('');
     $('plan').setAttribute('aria-busy', 'false');
     usual();
@@ -140,15 +160,15 @@ let looking = false, lookAgain = false;
 async function look() {
   if (looking) { lookAgain = true; return; }
   looking = true;
-  const mine = ++looks, middle = route.points[Math.floor(route.points.length / 2)];
+  const alt = shown.alt, mine = ++looks, middle = route.points[Math.floor(route.points.length / 2)];
   const heading = s.heading === 'route' ? Math.round(middle.track) % 360 : +s.heading;
   const hour = Math.min(engine.times.length - 1, Math.round(middle.hour));
   $('map').classList.add('busy');
   try {
-    const f = await engine.slow({ op: 'field', hour, heading, alt_ft: s.alt, signal_m: metres(), step_m: STEP }, () => mine === looks);
+    const f = await engine.slow({ op: 'field', hour, heading, alt_ft: alt, signal_m: metres(), step_m: STEP }, () => mine === looks);
     if (f) {
       map.drawField(f);
-      map.drawLegend(`Fastest quiet Mach number flying ${compass(heading)} at ${int(s.alt)} ft, ${utc(engine.times[hour])}`);
+      map.drawLegend(`Fastest quiet Mach number flying ${compass(heading)} at ${int(alt)} ft, ${utc(engine.times[hour])}`);
     }
   } catch (e) {
     map.drawLegend('The map colours could not be worked out.');
@@ -167,7 +187,7 @@ function drawTrip() {
   const quick = route.points.filter(p => p.limit.buffered > 1).map(p => p.limit.buffered);
   const what = share > 0.995 ? 'It is supersonic the whole way' : share < 0.005 ? 'The time assumes Mach 0.95 all the way' : `It is supersonic for ${pct(share)} of the way and flies Mach 0.95 for the rest`;
   const range = quick.length ? `, and the quiet limit ${down(Math.min(...quick)) === down(Math.max(...quick)) ? `is ${mach(quick[0])}` : `runs from ${mach(Math.min(...quick))} to ${down(Math.max(...quick))}${share <= 0.995 ? ' where there is one' : ''}`}` : '';
-  $('detail').textContent = `${what}${range}. The route is ${int(route.km / NMI)} nautical miles${s.stops.length > 2 ? ` over ${s.stops[1].city}` : ' on the shortest path'}. Times cover cruise only, with no climb, descent or taxi.`;
+  $('detail').textContent = `${what}${range}. The route is ${int(route.km / NMI)} nautical miles${shown.stops.length > 2 ? ` over ${shown.stops[1].city}` : ' on the shortest path'}. Times cover cruise only, with no climb, descent or taxi.`;
   $('abroad').hidden = !away;
   const towns = [], end = route.points.length - 1;
   route.points.forEach((p, i) => {
@@ -175,7 +195,7 @@ function drawTrip() {
     if (c?.over && c.people > 400 && i > 1 && i < end - 1 && !towns.some(t => t.name === c.name)) towns.push({ i, name: c.name });
   });
   chart.profile(route, s.i, [{ i: 0, name: a.city }, ...towns, { i: end, name: b.city }], pick);
-  map.drawRoute(route, s.i, s.stops, pick);
+  map.drawRoute(route, s.i, shown.stops, pick);
   chart.table(route, m => utcTime(+date(route.depart) + m * 6e4));
 }
 
@@ -184,7 +204,7 @@ const fine = m => `Mach ${(Math.floor(m * 1000 + 1e-6) / 1000).toFixed(3)}`;
 
 async function newPoint() {
   const p = route.points[s.i], mine = job;
-  const got = await engine.answer({ op: 'spot', i: s.i, hour: p.hour, alt_ft: s.alt, signal_m: metres(), heading: p.limit.heading });
+  const got = await engine.answer({ op: 'spot', i: s.i, hour: p.hour, alt_ft: shown.alt, signal_m: metres(), heading: p.limit.heading });
   if (mine !== job || p !== route.points[s.i]) return;
   spot = got;
   place = cityNear(p.lat, p.lon);
@@ -197,7 +217,7 @@ async function newPoint() {
       : l.headwind_kt < 0 ? `${article(w)} ${int(w)} knot tailwind already carries the aircraft, which leaves less room to go faster.`
         : `${article(w)} ${int(w)} knot headwind slows it over the ground, which allows a higher Mach number.`);
     const hold = l.buffered - MISS;
-    $('point-care').textContent = `Short forecasts were within ${MISS.toFixed(3)} Mach of balloon measurements 95% of the time. ${hold > 1 ? `Planning for ${fine(hold)} leaves room for that.` : 'Allowing for that leaves no supersonic speed here.'} With no safety margin above the ground at all, the edge is ${fine(l.offtrack)}.`;
+    $('point-care').textContent = `At 45,000 ft, forecasts for the next few hours were within ${MISS.toFixed(3)} Mach of balloon measurements 95% of the time. ${hold > 1 ? `Planning for ${fine(hold)} leaves room for that.` : 'Allowing for that leaves no supersonic speed here.'} ${l.buffered >= l.offtrack ? 'Here the limit comes from sound heading off to one side, which has no margin of its own.' : `With no safety margin above the ground at all, the edge is ${fine(l.offtrack)}.`}`;
   } else {
     $('point-limit').textContent = 'No supersonic speed is quiet here';
     $('point-wind').textContent = 'Sound travels too slowly in the air below for this height and direction. Another altitude, time or direction may work.';
@@ -209,9 +229,10 @@ async function newPoint() {
 }
 
 async function tryMach() {
+  if (!fresh) return;
   const l = spot.limit, p = route.points[s.i], here = spot;
   const m = Math.min(1.5, Math.max(1.001, s.mach ?? Math.floor((l.buffered ?? 1) * 1000 + 1e-6) / 1000));
-  const ray = await engine.answer({ op: 'ray', i: s.i, hour: p.hour, alt_ft: s.alt, signal_m: metres(), heading: l.heading, mach: m });
+  const ray = await engine.answer({ op: 'ray', i: s.i, hour: p.hour, alt_ft: shown.alt, signal_m: metres(), heading: l.heading, mach: m });
   if (here !== spot) return;
   $('mach').value = m;
   $('mach-out').value = fine(m);
@@ -228,7 +249,7 @@ async function tryMach() {
   $('sky-say').textContent = words;
   $('boom-say').textContent = pressureWords(ray.boom);
   $('mach').setAttribute('aria-valuetext', `${$('mach-out').value}. ${words}`);
-  sky.show({ ray, title: `Cruising at ${int(s.alt)} ft`, groundM: spot.ground_m, cruiseM: spot.cruise_m, safeM: l.safe_m, city: place?.over, sunHeight: sun(+date(spot.time), p.lat, p.lon) });
+  sky.show({ ray, title: `Cruising at ${int(shown.alt)} ft`, groundM: spot.ground_m, cruiseM: spot.cruise_m, safeM: l.safe_m, city: place?.over, sunHeight: sun(+date(spot.time), p.lat, p.lon) });
   chart.column(spot, ray.ground_speed_kt);
 }
 
@@ -254,11 +275,11 @@ function drawWhy() {
     $('alts-say').textContent = best[0] >= 6e4 ? `Higher is better here. At 60,000 ft the limit would be ${mach(best[1])}.` : `The best altitude here is about ${int(best[0])} ft, with a limit of ${mach(best[1])}.`;
   } else $('alts-say').textContent = 'No altitude from 30,000 to 60,000 ft allows a quiet supersonic speed here.';
   chart.dial(spot, l.heading);
-  chart.altitudes(spot, s.alt);
+  chart.altitudes(spot, shown.alt);
 }
 
 function pick(i) {
-  if (i === s.i) return;
+  if (i === s.i || !fresh) return;
   s.i = i;
   drawTrip();
   newPoint().catch(fail);
@@ -331,12 +352,12 @@ function save(name, type, text) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
 }
-const fileName = end => `boom-planner-${s.stops.map(a => a.code).join('-')}-${iso(engine.times[s.dep]).replace(':', '')}Z-${s.alt}ft.${end}`;
+const fileName = end => `boom-planner-${shown.stops.map(a => a.code).join('-')}-${iso(engine.times[shown.dep]).replace(':', '')}Z-${shown.alt}ft.${end}`;
 const about = () => ({
   notice: 'For research and planning studies only. Not for operational flight planning or navigation.',
   forecast_model: engine.manifest.model, forecast_run_utc: iso(engine.run), planner_version: BUILT,
-  airports: s.stops.map(a => a.code), departure_utc: iso(engine.times[s.dep]),
-  altitude_ft: s.alt, pressure_wave_length_ft: s.wave,
+  airports: shown.stops.map(a => a.code), departure_utc: iso(engine.times[shown.dep]),
+  altitude_ft: shown.alt, pressure_wave_length_ft: shown.wave,
 });
 const legs = () => route.points.map(p => ({
   distance_nmi: +(p.km / NMI).toFixed(1), time_utc: iso(+date(route.depart) + p.minutes * 6e4), latitude: +p.lat.toFixed(4), longitude: +p.lon.toFixed(4),
@@ -366,7 +387,7 @@ $('print').onclick = () => print();
 // The address holds the plan, so a link brings it back.
 let planHash = '#plan';
 function remember() {
-  const q = new URLSearchParams({ route: s.stops.map(a => a.code).join('-'), leave: iso(engine.times[s.dep]), alt: s.alt, wave: s.wave });
+  const q = new URLSearchParams({ route: shown.stops.map(a => a.code).join('-'), leave: iso(engine.times[shown.dep]), alt: shown.alt, wave: shown.wave });
   planHash = `#${q}`.replaceAll('%3A', ':');
   document.querySelectorAll('a[href^="#"]:not([href="#methods"])').forEach(a => { if (a.dataset.page || a.className === 'name') a.href = planHash; });
   if (location.hash !== '#methods') try { history.replaceState(null, '', planHash); } catch { /* not allowed in some viewers */ }
@@ -430,9 +451,9 @@ $('signal').oninput = e => { s.wave = +e.target.value; controls(); later(() => p
 $('heading').onchange = e => { s.heading = e.target.value; look(); };
 $('mach').oninput = e => { s.mach = +e.target.value; later(() => tryMach().catch(fail)); };
 $('mach-reset').onclick = () => { s.mach = null; tryMach().catch(fail); $('mach').focus(); };
-$('compare-go').onclick = compare;
+$('compare-go').onclick = () => { if (path) compare(); };
 
-function redraw() { drawTrip(); drawWhy(); tryMach().catch(fail); }
+function redraw() { if (s.i < 0) return; drawTrip(); drawWhy(); tryMach().catch(fail); }
 let wide = innerWidth;
 addEventListener('resize', () => {
   if (innerWidth === wide || !spot || $('plan').hidden) return;
@@ -440,7 +461,7 @@ addEventListener('resize', () => {
   later(redraw);
 });
 
-$('trust-say').textContent = `The physics was checked against NASA flight tests and balloon measurements. Weather forecasts miss, and a flight a day or two away can miss by more than the ${MISS.toFixed(3)} Mach seen in checks of short forecasts.`;
+$('trust-say').textContent = `The physics was checked against NASA flight tests and balloon measurements. Weather forecasts miss, and a flight a day or two away can miss by more than the ${MISS.toFixed(3)} Mach seen in checks of short forecasts at 45,000 ft.`;
 map.drawLegend('Fastest quiet Mach number');
 writeStops();
 page();
