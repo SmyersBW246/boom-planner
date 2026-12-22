@@ -346,7 +346,7 @@ impl Session {
         let r = rays::trace(prof, c.ground, c.cruise, heading, mach);
         // Null when nothing lands. `psf` and `seconds` are null when the boom
         // only grazes the ground, where this theory gives no pressure.
-        let boom = Path::new(prof, c.ground, c.cruise).carpet(heading, mach, CRAFT).map(|b| {
+        let boom = Path::new(prof, c.ground, c.cruise).carpet(heading, mach, CRAFT, crate::flight::HEARD * PSF).map(|b| {
             json!({
                 "psf": b.strongest.map(|s| s.pressure / PSF), "seconds": b.strongest.map(|s| s.duration),
                 "left_km": b.left / 1000.0, "right_km": b.right / 1000.0,

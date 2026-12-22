@@ -409,8 +409,9 @@ impl Path {
     }
 
     /// Strongest boom on the ground and the strip it covers, for an aircraft
-    /// shaped like Concorde. None when nothing lands.
-    pub fn carpet(&self, heading: f64, mach: f64, craft: Aircraft) -> Option<Carpet> {
+    /// shaped like Concorde. None when nothing lands. The strip ends where the
+    /// boom drops below `floor` Pa, for the reason given at `reach`.
+    pub fn carpet(&self, heading: f64, mach: f64, craft: Aircraft, floor: f64) -> Option<Carpet> {
         let at = |phi: f64| {
             let ks = craft.shape_factor(mach, self.p0, phi)?;
             match self.ray(heading, mach, phi, ks * craft.length.powf(0.75)) {
@@ -419,18 +420,23 @@ impl Path {
             }
         };
         let hits: Vec<_> = (-89..=89).filter_map(|i| at(i as f64)).collect();
+        let loud = |h: &(f64, Boom)| h.1.pressure >= floor;
         let edge = |(mut inside, mut b): (f64, Boom), step: f64| {
             let mut outside = inside + step;
             for _ in 0..12 {
                 let mid = 0.5 * (inside + outside);
-                match at(mid) {
+                match at(mid).filter(loud) {
                     Some(m) => (inside, b) = m,
                     None => outside = mid,
                 }
             }
             b.side
         };
-        let (left, right) = (edge(*hits.first()?, -1.0), edge(*hits.last()?, 1.0));
+        hits.first()?;
+        let (left, right) = match (hits.iter().find(|h| loud(h)), hits.iter().rfind(|h| loud(h))) {
+            (Some(&l), Some(&r)) => (edge(l, -1.0), edge(r, 1.0)),
+            _ => (0.0, 0.0),
+        };
         let strongest = hits
             .iter()
             .map(|h| h.1)
@@ -444,7 +450,8 @@ impl Path {
 pub struct Carpet {
     /// Strongest boom. None when every ray only grazes the ground.
     pub strongest: Option<Boom>,
-    /// Edges of the strip, m right of the ground track.
+    /// Edges of the strip, m right of the ground track. Both 0 when no boom
+    /// is as strong as the floor.
     pub left: f64,
     pub right: f64,
 }

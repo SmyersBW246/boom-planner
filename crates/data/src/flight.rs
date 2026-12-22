@@ -33,7 +33,7 @@ const WORTH: f64 = 200_000.0;
 
 /// The weakest boom worth keeping off the coast, lb/ft²: the limit the FAA
 /// proposed in 2026. How far apart a flight's booms are checked, m.
-const HEARD: f64 = 0.11;
+pub(crate) const HEARD: f64 = 0.11;
 const LOOK: f64 = 40_000.0;
 
 /// Phases flown level at a held speed: subsonic and supersonic cruise.

@@ -20,7 +20,7 @@ Most supersonic flight happens over the ocean, so the site plans the whole world
 | Same, westbound | 97.9%, with a range of 97.3 to 98.5% |
 | New York to London on December 22, 2026, Boom Overture at 38,000 ft, takeoff to landing | 4 h 12 min, 1 h 35 min faster than an ordinary airliner. Full speed for 46% of the way, and direct booms stop at least 102 nautical miles from land |
 | Difference from the threshold NASA worked out for 31 test passes in 2012 | 0.006 Mach typical, 0.015 at worst |
-| Boom from a jet like Concorde at Mach 1.25, 45,000 ft over New York in the saved forecast | 2.1 lb/ft² along a strip 48 miles wide |
+| Boom from a jet like Concorde at Mach 1.25 and 45,000 ft, heading east over New York in the first hour of the saved US forecast | 2.15 lb/ft², and 0.11 or more along a strip 40 miles wide |
 | Boom pressure here against two worked examples from NASA | within 5% below an SR-71, 10% lower off to the side of a B-58 |
 | Limit from a forecast against the limit from a balloon, 32 forecasts from April to December 2026 | 95% of limits are less than 0.025 Mach too fast a day ahead, and 0.034 three days ahead |
 | Same allowance on the first hours of forecasts from 2021 to 2026 | Holds for 94.5 to 95.5% of limits in each year, and 93% in January to March |

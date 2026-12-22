@@ -115,8 +115,8 @@ fn lands_where_cutoff_says() {
     let craft = Aircraft { length: 62.0, weight: 1.4e6 };
     for h in [0.0, 60.0, 200.0, 290.0] {
         let edge = col.limit(h, Buffer::Fixed(0.0)).mach_offtrack;
-        assert!(path.carpet(h, edge - 0.003, craft).is_none());
-        assert!(path.carpet(h, edge + 0.003, craft).is_some());
+        assert!(path.carpet(h, edge - 0.003, craft, 0.0).is_none());
+        assert!(path.carpet(h, edge + 0.003, craft, 0.0).is_some());
     }
 }
 
@@ -125,7 +125,7 @@ fn lands_where_cutoff_says() {
 #[test]
 fn concorde() {
     let path = Path::new(&calm(0.0), 0.0, 15_800.0);
-    let c = path.carpet(0.0, 1.97, Aircraft { length: 62.0, weight: 130e3 * G0 }).unwrap();
+    let c = path.carpet(0.0, 1.97, Aircraft { length: 62.0, weight: 130e3 * G0 }, 0.11 * 47.880_26).unwrap();
     let b = c.strongest.unwrap();
     println!("{:.1} Pa, {:.3} s, {:.0} km wide", b.pressure, b.duration, (c.right - c.left) / 1e3);
     assert!(b.pressure > 78.0 && b.pressure < 110.0);
@@ -148,4 +148,19 @@ fn landing_places() {
         let end = r.points[r.points.len() - 1];
         assert!((path.lands(h, m, 0.0).unwrap().0 - end.0).abs() < 0.01 * end.0);
     }
+}
+
+/// The strip ends where the boom drops to the floor. A ray that skims the
+/// ground can run on far past there with almost no pressure.
+#[test]
+fn strip_stops_at_the_floor() {
+    let path = Path::new(&calm(0.0), 0.0, 15_240.0);
+    let strip = |floor: f64| {
+        let c = path.carpet(90.0, 1.9, Aircraft { length: 62.0, weight: 130e3 * G0 }, floor).unwrap();
+        (c.right - c.left, c.strongest.unwrap().pressure)
+    };
+    let ((all, top), (some, same)) = (strip(0.0), strip(80.0));
+    assert!(some > 0.0 && some < 0.95 * all, "{some} {all}");
+    assert_eq!(top, same);
+    assert_eq!(strip(2.0 * top).0, 0.0);
 }

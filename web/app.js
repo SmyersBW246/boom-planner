@@ -689,10 +689,22 @@ $('json').onclick = () => save(fileName('json'), 'application/json', JSON.string
     fuel_used_lb: fuelLb(route.fuel.used_kg), reserve_lb: fuelLb(route.fuel.reserve_kg), most_fuel_lb: fuelLb(route.fuel.room_kg) },
   phases: route.phases.map(p => ({ phase: p.phase, minutes: +p.minutes.toFixed(1), distance_nmi: +(p.km / NMI).toFixed(1) })), points: legs(),
 }, null, 1));
+/** For browsers that refuse the clipboard to this page. */
+function copyOldWay(text) {
+  const box = Object.assign(document.createElement('textarea'), { value: text, readOnly: true });
+  box.style.cssText = 'position:fixed;opacity:0';
+  document.body.append(box);
+  box.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { /* the button says what to do */ }
+  box.remove();
+  $('link').focus();
+  return ok;
+}
 $('link').onclick = async () => {
   remember();
   let words = 'Link copied';
-  try { await navigator.clipboard.writeText(location.href); } catch { words = 'Copy the address bar'; }
+  try { await navigator.clipboard.writeText(location.href); } catch { if (!copyOldWay(location.href)) words = 'Copy the address bar'; }
   $('link').textContent = words;
   setTimeout(() => { $('link').textContent = 'Copy link'; }, 2500);
 };
