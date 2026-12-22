@@ -155,7 +155,10 @@ footer { padding: 1.6rem var(--side) 2rem; border-top: 1px solid var(--line); fo
   .bar .name, #status { color: var(--ink); }
   .bar nav, .take, #swap, .slide input, .slide .quiet, .sky, .pick, #compare-go, #tip, .trust a { display: none; }
   section, form, .mapbox, .charts, .point-say, footer { padding-inline: 0; }
-  .desk { grid-template-columns: 15rem minmax(0, 1fr); }
+  .desk { grid-template-columns: 17rem minmax(0, 1fr); }
+  .places { grid-template-columns: 4.4rem minmax(0, 1fr); }
+  .places input { padding: 0; border: 0; font-weight: 600; }
+  .places :is(#via:placeholder-shown, label:has(+ #via:placeholder-shown)), .compare:has(#compare-go:not([hidden])) { display: none; }
   .point { grid-template-columns: minmax(0, 1fr); }
   figure, tr { break-inside: avoid; }
   * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
