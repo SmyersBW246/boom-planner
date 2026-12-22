@@ -9,8 +9,8 @@ use boom_core::{Buffer, Column, Profile};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
-use crate::grid::{self, Frames, Grid, Hour, Terrain, Upper, US};
-use crate::session::{num, planned, pair, path, settings, Point, Res, Session};
+use crate::grid::{self, Away, Frames, Grid, Hour, Terrain, Upper, US};
+use crate::session::{num, open_at, planned, pair, path, settings, Point, Res, Session};
 
 /// Longest distance between points on a route, m.
 const SPACING: f64 = 80_000.0;
@@ -19,6 +19,9 @@ pub(crate) const MISSING: &str = "need this forecast hour";
 #[derive(Default)]
 pub struct Planner {
     pub(crate) terrain: Option<Terrain>,
+    /// How far places are from land, and from land where people live. Until
+    /// they are loaded, everywhere counts as land.
+    away: [Option<Away>; 2],
     /// The air above 20 km, downloaded only when a question needs it.
     pub(crate) upper: Option<Upper>,
     /// Weather files loaded, by whole hours after the forecast's first one.
@@ -35,12 +38,23 @@ pub struct Planner {
 
 impl Planner {
     pub const fn new() -> Self {
-        Self { terrain: None, upper: None, hours: BTreeMap::new(), count: 0, every: 1, first: 0, stops: Vec::new(), route: None }
+        Self { terrain: None, away: [None, None], upper: None, hours: BTreeMap::new(), count: 0, every: 1, first: 0, stops: Vec::new(), route: None }
     }
 
     pub fn add_terrain(&mut self, b: &[u8]) -> Res<()> {
         self.terrain = Some(Terrain::decode(b)?);
         Ok(())
+    }
+
+    /// Distances from land, or with `people` from land where people live.
+    pub fn add_away(&mut self, b: &[u8], people: bool) -> Res<()> {
+        self.away[people as usize] = Some(Away::decode(b)?);
+        Ok(())
+    }
+
+    /// Distances (m) from land and from land where people live.
+    pub(crate) fn clear(&self, pos: (f64, f64)) -> [f64; 2] {
+        [0, 1].map(|k| self.away[k].as_ref().map_or(0.0, |a| a.from(pos.0, pos.1)))
     }
 
     pub fn add_upper(&mut self, b: &[u8]) -> Res<()> {
@@ -205,14 +219,15 @@ impl Planner {
                     _ => Err("outside the hours looked at".into()),
                 })
                 .collect();
-            points.push(Point { pos, along, course, ground: highest(terrain, pos, half), hours });
+            points.push(Point { pos, along, course, ground: highest(terrain, pos, half), clear: self.clear(pos), hours });
         }
         let times = (0..self.count).map(|k| grid::stamp(self.first + 3600 * k as i64)).collect();
         Ok(Session { points, times, direct: None })
     }
 
     /// The limit at every grid point for one altitude and direction of flight.
-    /// Rows run from north to south; null where the forecast cannot answer.
+    /// Rows run from north to south; null where the forecast cannot answer and
+    /// -1 where booms are allowed, so nothing limits the speed.
     fn field(&self, q: &Value) -> Res<Value> {
         let s = settings(q)?;
         let (hour, heading) = (num(q, "hour")? as usize, num(q, "heading")?);
@@ -223,6 +238,7 @@ impl Planner {
         for r in 0..g.rows {
             for c in 0..g.cols {
                 let pos = g.place(r, c);
+                if open_at(&s, self.clear(pos)) { out.push(Some(-1.0)); continue; }
                 let one = || -> Option<f64> {
                     let p = h.profile(pos.0, pos.1).ok()?;
                     let ground = highest(terrain, pos, 56_000.0 * g.step).max(p.base());

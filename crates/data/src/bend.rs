@@ -12,7 +12,7 @@ use std::collections::HashMap;
 
 use crate::flight::Craft;
 use crate::planner::{Planner, MISSING};
-use crate::session::{num, planned, settings, Res, Settings};
+use crate::session::{num, open_at, planned, settings, Res, Settings};
 
 /// Distance between stages along the path, and between places across it, m.
 const STAGE: f64 = 100_000.0;
@@ -50,7 +50,7 @@ fn beside(a: Pos, b: Pos, f: f64, side: f64) -> Pos {
 /// Degrees from one course to another, to the right positive.
 fn bend(from: f64, to: f64) -> f64 { (to - from + 540.0).rem_euclid(360.0) - 180.0 }
 
-struct Node { col: Column, sound: f64, wind: (f64, f64) }
+struct Node { open: bool, col: Column, sound: f64, wind: (f64, f64) }
 
 /// Speeds at places on the search grid, worked out when needed.
 struct Field<'a> {
@@ -65,7 +65,7 @@ impl Field<'_> {
         let k = (key.0, key.1, hour);
         if !self.known.contains_key(&k) {
             let n = match self.planner.weather(hour, pos) {
-                Ok((prof, ground)) => self.look(&prof, ground),
+                Ok((prof, ground)) => self.look(&prof, ground, pos),
                 Err(e) if e.contains(MISSING) => return Err(e),
                 Err(_) => None,
             };
@@ -73,11 +73,11 @@ impl Field<'_> {
         }
         Ok(k)
     }
-    fn look(&self, prof: &Profile, ground: f64) -> Option<Node> {
+    fn look(&self, prof: &Profile, ground: f64, pos: Pos) -> Option<Node> {
         let cruise = prof.cruise_height(self.set.altitude).ok()?;
         let l = prof.at(cruise);
         let col = Column::with_step(prof, ground.max(prof.base()), cruise, self.set.step).ok()?;
-        Some(Node { col, sound: sound_speed(l.t), wind: (l.east, l.north) })
+        Some(Node { open: open_at(self.set, self.planner.clear(pos)), col, sound: sound_speed(l.t), wind: (l.east, l.north) })
     }
     /// Seconds from one place to the next, and whether that is above Mach 1.
     fn time(&self, a: (usize, i32, usize), b: (usize, i32, usize), track: f64, d: f64) -> Option<(f64, bool)> {
@@ -86,7 +86,7 @@ impl Field<'_> {
         for (n, hour) in ends.iter().zip([a.2, b.2]) {
             let (mut heading, mut m) = (track, 0.0);
             for _ in 0..2 {
-                m = planned(&n.col.limit(heading, self.set.buffer), self.set.care(hour)).unwrap_or(0.0).min(self.set.top);
+                m = if n.open { self.set.top } else { planned(&n.col.limit(heading, self.set.buffer), self.set.care(hour)).unwrap_or(0.0).min(self.set.top) };
                 heading = wind_triangle(track, m.max(self.set.subsonic) * n.sound, n.wind)?.0;
             }
             mach = mach.min(m);

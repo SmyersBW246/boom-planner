@@ -6,13 +6,14 @@
 //! sets the spare power, which shrinks with height. That power either lifts
 //! the aircraft or speeds it up. It is an estimate, not a performance model.
 use boom_core::atmosphere::{standard, standard_height};
+use boom_core::boom::Path;
 use boom_core::route::{along, wind_triangle};
 use boom_core::{sound_speed, Limit, FT, KT};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
 use crate::fuel::{Moment, Plane};
-use crate::session::{limit_json, num, planned, settings, Res, Session, Settings};
+use crate::session::{limit_json, num, open_at, planned, settings, Res, Session, Settings, CRAFT, PSF};
 
 /// Seconds between steps.
 const DT: f64 = 5.0;
@@ -29,6 +30,11 @@ const BRAKE: f64 = 0.5;
 const SPARE: f64 = 500.0 * FT / 60.0;
 /// The aircraft only goes supersonic when it can stay so for this far, m.
 const WORTH: f64 = 200_000.0;
+
+/// The weakest boom worth keeping off the coast, lb/ft²: the limit the FAA
+/// proposed in 2026. How far apart a flight's booms are checked, m.
+const HEARD: f64 = 0.11;
+const LOOK: f64 = 40_000.0;
 
 /// Phases flown level at a held speed: subsonic and supersonic cruise.
 const STEADY: [usize; 2] = [2, 4];
@@ -97,6 +103,7 @@ struct Air { a: f64, wind: (f64, f64), track: f64 }
 struct Limits<'a> { s: &'a Session, set: &'a Settings, depart: f64, known: HashMap<(usize, usize), (Limit, f64)> }
 
 impl Limits<'_> {
+    fn open(&self, i: usize) -> bool { open_at(self.set, self.s.points[i].clear) }
     fn hour(&self, t: f64) -> usize { (self.depart + t / 3600.0).round() as usize }
     fn at(&mut self, i: usize, t: f64) -> Res<(Limit, f64)> {
         let key = (i, self.hour(t));
@@ -108,6 +115,7 @@ impl Limits<'_> {
     }
     /// The fastest speed planned at a route point, 0 where there is none.
     fn planned(&mut self, i: usize, t: f64) -> Res<f64> {
+        if self.open(i) { return Ok(self.set.top); }
         Ok(planned(&self.at(i, t)?.0, self.set.care(self.hour(t))).unwrap_or(0.0))
     }
 }
@@ -262,6 +270,31 @@ impl Session {
         Ok((steps[steps.len() - 1].t / 60.0, ok))
     }
 
+    /// Follows the booms made on the way to the ground and compares how far they
+    /// go with how far the land is: the least room left, and how much of the
+    /// flight has none, km. Booms in every direction count, wherever the land is.
+    fn coast(&self, steps: &[Step], lim: &Limits, kind: usize) -> Res<Value> {
+        let (mut least, mut over, mut farthest, mut next) = (f64::INFINITY, 0.0, 0.0_f64, f64::NEG_INFINITY);
+        for s in steps.iter().filter(|s| s.mach > 1.0) {
+            if s.x < next { continue; }
+            next = s.x + LOOK;
+            let i = self.points.partition_point(|p| p.along <= s.x).clamp(1, self.points.len() - 1) - 1;
+            let (p, q) = (&self.points[i], &self.points[i + 1]);
+            // Moving some distance cannot bring the land closer by more than that.
+            let land = (p.clear[kind] - (s.x - p.along)).max(q.clear[kind] - (q.along - s.x));
+            let near = if s.x - p.along < q.along - s.x { p } else { q };
+            let prof = near.hours[lim.hour(s.t)].as_ref().map_err(Clone::clone)?;
+            let l = prof.at(s.h);
+            let heading = wind_triangle(p.course[0], s.mach * sound_speed(l.t), (l.east, l.north)).map_or(p.course[0], |w| w.0);
+            let far = Path::with_step(prof, near.ground.max(prof.base()), s.h, 50.0).reach(heading, s.mach, CRAFT, HEARD * PSF);
+            if far <= 0.0 { continue; }
+            farthest = farthest.max(far);
+            least = least.min(land - far);
+            if land < far { over += LOOK; }
+        }
+        Ok(json!({ "boom_km": farthest / 1000.0, "room_km": least.is_finite().then_some(least / 1000.0), "over_km": over / 1000.0 }))
+    }
+
     /// The whole flight, takeoff to landing, and an ordinary airliner's on the shortest path.
     pub(crate) fn flight(&self, q: &Value) -> Res<Value> {
         let craft = Craft::read(&q["craft"])?;
@@ -329,7 +362,9 @@ impl Session {
                 "i": i, "lat": p.pos.0, "lon": p.pos.1, "km": p.along / 1000.0, "minutes": t / 60.0,
                 "hour": lim.hour(t), "track": p.course[0], "ground_m": ground, "flown": mix(a.mach, b.mach),
                 "ground_speed_kt": mix(a.gs, b.gs) / KT, "altitude_ft": mix(a.h, b.h) / FT,
-                "phase": PHASES[a.phase], "limit": limit_json(&l), "planned": planned(&l, set.care(lim.hour(t))),
+                "phase": PHASES[a.phase], "limit": limit_json(&l), "open": lim.open(i),
+                "planned": if lim.open(i) { Some(set.top) } else { planned(&l, set.care(lim.hour(t))) },
+                "land_km": set.open.map(|k| p.clear[k] / 1000.0),
             }));
         }
         // Enough steps to draw: every phase change, and one every half minute.
@@ -349,6 +384,7 @@ impl Session {
             "supersonic_share": quick / total, "times_supersonic": times,
             "top_mach": steps.iter().map(|s| s.mach).fold(0.0, f64::max),
             "depart": self.times.get(depart.round() as usize), "phases": phases, "points": rows, "trace": trace, "fuel": fuel, "shortest": shortest,
+            "coast": match set.open { None => Value::Null, Some(k) => self.coast(&steps, &lim, k)? },
         }))
     }
 }

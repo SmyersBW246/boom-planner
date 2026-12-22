@@ -131,3 +131,21 @@ fn concorde() {
     assert!(b.pressure > 78.0 && b.pressure < 110.0);
     close(c.right, -c.left, 1e-6);
 }
+
+/// Landing places agree with the sideways distance of `ray` and with the ray
+/// tracer under the aircraft, and `reach` is the farthest of them.
+#[test]
+fn landing_places() {
+    let p = standard_profile(300.0, 200.0, |z| (z * 0.003, -z * 0.001));
+    let path = Path::new(&p, 200.0, 13_000.0);
+    for (h, m) in [(80.0, 1.35), (260.0, 1.4), (170.0, 1.7), (10.0, 2.5)] {
+        for phi in [-20.0, 0.0, 15.0] {
+            let (ahead, side) = path.lands(h, m, phi).unwrap();
+            close(side, hit(path.ray(h, m, phi, 1.0)).side, 1e-6);
+            assert!(path.reach(h, m, Aircraft { length: 62.0, weight: 1.4e6 }, 0.0) >= ahead.hypot(side));
+        }
+        let r = boom_core::rays::trace(&p, 200.0, 13_000.0, h, m);
+        let end = r.points[r.points.len() - 1];
+        assert!((path.lands(h, m, 0.0).unwrap().0 - end.0).abs() < 0.01 * end.0);
+    }
+}

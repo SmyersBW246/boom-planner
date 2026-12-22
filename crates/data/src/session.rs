@@ -22,6 +22,8 @@ pub(crate) struct Point {
     pub(crate) course: [f64; 2],
     /// Highest ground near this part of the route, m.
     pub(crate) ground: f64,
+    /// Distances (m) from land and from land where people live.
+    pub(crate) clear: [f64; 2],
     pub(crate) hours: Vec<Result<Profile, String>>,
 }
 
@@ -57,6 +59,21 @@ pub(crate) struct Settings {
     /// part for each hour since the forecast was made, and that age in hours
     /// at the first hour held.
     allowance: [f64; 3],
+    /// Where booms are allowed: nowhere, far enough from land (0), or far
+    /// enough from land where people live (1).
+    pub(crate) open: Option<usize>,
+}
+
+/// How far from the coast (m) a route point must be before booms are allowed.
+/// Points are up to 80 km apart, so between two such points the aircraft is
+/// always at least 160 km out. In the forecast looked at, 99% of booms strong
+/// enough to matter landed within about that far, at any speed over Mach 1.05
+/// (results/reach-check.json). `flight` then checks each flight's own booms.
+pub(crate) const KEEP: f64 = 200_000.0;
+
+/// Whether booms are allowed at a place, from its distances to land.
+pub(crate) fn open_at(s: &Settings, clear: [f64; 2]) -> bool {
+    s.open.is_some_and(|k| clear[k] >= KEEP)
 }
 
 impl Settings {
@@ -84,7 +101,14 @@ pub(crate) fn settings(q: &Value) -> Res<Settings> {
             return Err("the forecast allowance is out of range".into());
         }
     }
+    let open = match q["open"].as_str() {
+        None => None,
+        Some("sea") => Some(0),
+        Some("empty") => Some(1),
+        _ => return Err("booms can be allowed over the sea or over empty land".into()),
+    };
     Ok(Settings {
+        open,
         allowance,
         altitude: ft * FT,
         buffer: Buffer::Signal(l),
@@ -118,7 +142,7 @@ impl Session {
                 return Err("weather points cover different hours".into());
             }
             let ground = terrain.get(i).into_iter().flatten().fold(p.elevation, |m, &h| m.max(h));
-            points.push(Point { pos, along, course, ground, hours: p.hours });
+            points.push(Point { pos, along, course, ground, clear: [0.0; 2], hours: p.hours });
         }
         Ok(Self { points, times, direct: None })
     }

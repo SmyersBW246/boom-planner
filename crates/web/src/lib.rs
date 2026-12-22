@@ -36,8 +36,9 @@ pub unsafe extern "C" fn plan(ptr: *mut u8, len: usize) -> *mut u8 {
     reply(&PLANNER.with(|p| p.borrow_mut().call(&text)))
 }
 
-/// Gives the planner a file: the terrain (kind 0), a forecast hour (kind 1)
-/// or the upper air (kind 2).
+/// Gives the planner a file: the terrain (kind 0), a forecast hour (kind 1),
+/// the upper air (kind 2), or distances from land (kind 3) or from land where
+/// people live (kind 4).
 /// # Safety
 /// As for `plan`.
 #[no_mangle]
@@ -45,7 +46,7 @@ pub unsafe extern "C" fn add(kind: u32, ptr: *mut u8, len: usize) -> *mut u8 {
     let b = taken(ptr, len);
     let r = PLANNER.with(|p| {
         let mut p = p.borrow_mut();
-        match kind { 0 => p.add_terrain(&b), 1 => p.add_hour(&b), _ => p.add_upper(&b) }
+        match kind { 0 => p.add_terrain(&b), 1 => p.add_hour(&b), 3 | 4 => p.add_away(&b, kind == 4), _ => p.add_upper(&b) }
     });
     reply(&match r {
         Ok(()) => "{}".into(),

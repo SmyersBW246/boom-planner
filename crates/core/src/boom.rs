@@ -335,6 +335,79 @@ impl Path {
         }))
     }
 
+    /// Where the ray leaving at azimuth `phi` lands, in metres ahead along the
+    /// ground track and to its right. None when it turns back up. Unlike `ray`
+    /// this also answers where neighbouring rays cross.
+    pub fn lands(&self, heading: f64, mach: f64, phi: f64) -> Option<(f64, f64)> {
+        let top = &self.nodes[0];
+        let h = unit(heading);
+        let (sin, cos) = phi.to_radians().sin_cos();
+        if mach <= 1.0 || cos <= 0.0 {
+            return None;
+        }
+        let c = (mach * mach - 1.0).sqrt() / mach;
+        let n = (h.0 / mach + c * sin * h.1, h.1 / mach - c * sin * h.0);
+        let k0 = 1.0 / (top.a + dot(top.w, n));
+        let s = (n.0 * k0, n.1 * k0);
+        let v = (mach * top.a * h.0 + top.w.0, mach * top.a * h.1 + top.w.1);
+        let speed = dot(v, v).sqrt();
+        let slow = |a: f64, w: (f64, f64)| (1.0 - dot(w, s)) / a;
+        let root = |a: f64, w: (f64, f64)| (slow(a, w).powi(2) - dot(s, s)).max(0.0).sqrt();
+        let (mut x, mut r1) = ((0.0, 0.0), root(top.a, top.w));
+        for pair in self.nodes.windows(2) {
+            let (up, down) = (&pair[0], &pair[1]);
+            let r2 = root(down.a, down.w);
+            if r2 <= 0.0 {
+                return None;
+            }
+            let a = 0.5 * (up.a + down.a);
+            let w = (0.5 * (up.w.0 + down.w.0), 0.5 * (up.w.1 + down.w.1));
+            let (k, one) = (slow(a, w) / a, 2.0 * (up.z - down.z) / (r1 + r2));
+            x.0 += (s.0 + k * w.0) * one;
+            x.1 += (s.1 + k * w.1) * one;
+            r1 = r2;
+        }
+        Some((dot(x, v) / speed, (x.0 * v.1 - x.1 * v.0) / speed))
+    }
+
+    /// Farthest from the aircraft, m, that a boom of at least `floor` Pa lands.
+    /// 0 when none does. A ray that only just grazes the ground can run on for
+    /// a thousand kilometres, but it carries almost nothing by then, so the
+    /// floor is what makes this distance mean something. Where neighbouring
+    /// rays cross there is no pressure to compare, so those always count.
+    pub fn reach(&self, heading: f64, mach: f64, craft: Aircraft, floor: f64) -> f64 {
+        let size = craft.length.powf(0.75);
+        let far = |phi: f64| {
+            let (ahead, side) = self.lands(heading, mach, phi)?;
+            let source = craft.shape_factor(mach, self.p0, phi)? * size;
+            Some(match self.ray(heading, mach, phi, source) {
+                Ground::Hits(b) if b.pressure < floor => 0.0,
+                Ground::Misses => 0.0,
+                _ => ahead.hypot(side),
+            })
+        };
+        let mut most = 0.0_f64;
+        let mut last: Option<(f64, Option<f64>)> = None;
+        for i in -89..=89 {
+            let phi = i as f64;
+            let d = far(phi);
+            most = most.max(d.unwrap_or(0.0));
+            // The farthest landing is at the edge, between a ray that lands and one that does not.
+            if let Some((before, was)) = last.filter(|l| l.1.is_some() != d.is_some()) {
+                let (mut lands, mut misses) = if was.is_some() { (before, phi) } else { (phi, before) };
+                for _ in 0..20 {
+                    let mid = 0.5 * (lands + misses);
+                    match far(mid) {
+                        Some(x) => { most = most.max(x); lands = mid; }
+                        None => misses = mid,
+                    }
+                }
+            }
+            last = Some((phi, d));
+        }
+        most
+    }
+
     /// Strongest boom on the ground and the strip it covers, for an aircraft
     /// shaped like Concorde. None when nothing lands.
     pub fn carpet(&self, heading: f64, mach: f64, craft: Aircraft) -> Option<Carpet> {

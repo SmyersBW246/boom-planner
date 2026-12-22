@@ -390,7 +390,6 @@ fn ask(args: &[String]) -> Res<()> {
     let (dir, questions) = args.split_first().ok_or("usage: boom-ingest ask DIR JSON...")?;
     let open = |p: &Path| std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()));
     let mut planner = Planner::new();
-    planner.add_terrain(&open(Path::new("web/data/terrain.bin"))?)?;
     let manifest: Value = serde_json::from_slice(&open(&Path::new(dir).join("manifest.json"))?).map_err(|e| e.to_string())?;
     let hours = manifest["hours"].as_array().ok_or("no hours in the manifest")?;
     let every = manifest["every"].as_u64().unwrap_or(1) as usize;
@@ -399,6 +398,10 @@ fn ask(args: &[String]) -> Res<()> {
         let mut b = Vec::new();
         GzDecoder::new(&packed[..]).read_to_end(&mut b).map_err(|e| e.to_string())?;
         if k == 0 {
+            let world = Hour::decode(&b)?.grid.wraps();
+            planner.add_terrain(&open(Path::new(if world { "web/data/world-terrain.bin" } else { "web/data/terrain.bin" }))?)?;
+            planner.add_away(&open(Path::new("web/data/land.bin"))?, false)?;
+            if let Ok(b) = std::fs::read("web/data/people.bin") { planner.add_away(&b, true)?; }
             planner.call(&json!({ "op": "forecast", "first": Hour::decode(&b)?.valid, "every": every, "count": (hours.len() - 1) * every + 1 }).to_string());
         }
         planner.add_hour(&b)?;
@@ -529,6 +532,61 @@ fn compare_world() -> Res<()> {
     std::fs::write("results/world-grid-check.json", format!("{out:#}\n")).map_err(|e| e.to_string())
 }
 
+/// `boom-ingest check-reach DIR`: how far from the aircraft its boom can land
+/// over the sea, in a downloaded world forecast. Only booms of 0.11 lb/ft² or
+/// more count, the limit the FAA proposed in 2026. It sets how far from land the
+/// planner keeps fast flight.
+fn reach(dir: &str) -> Res<()> {
+    let dir = Path::new(dir);
+    let manifest: Value = serde_json::from_slice(&std::fs::read(dir.join("manifest.json")).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let machs = [1.03, 1.05, 1.1, 1.15, 1.2, 1.3, 1.4, 1.7, 2.0, 3.0];
+    let heights = [35_000.0, 45_000.0, 60_000.0];
+    let craft = boom_core::boom::Aircraft { length: 61.7, weight: 1.4e6 };
+    let land = std::fs::read("web/data/land.bin").map_err(|e| e.to_string())?;
+    let mut far = vec![Vec::<(f64, f64, f64, f64)>::new(); machs.len() * heights.len()];
+    let hours = manifest["hours"].as_array().ok_or("no hours in the manifest")?;
+    for h in [&hours[0], &hours[hours.len() / 2]] {
+        let mut b = Vec::new();
+        let packed = std::fs::read(dir.join(h["file"].as_str().ok_or("an hour has no file")?)).map_err(|e| e.to_string())?;
+        GzDecoder::new(&packed[..]).read_to_end(&mut b).map_err(|e| e.to_string())?;
+        let h = Hour::decode(&b)?;
+        let air = Frames::one(&h);
+        let places: Vec<(f64, f64)> = (-75..=80).step_by(5).flat_map(|a| (-180..180).step_by(5).map(move |o| (a as f64, o as f64)))
+            .filter(|p| land[((90.0 - p.0) * 4.0) as usize * 1440 + ((p.1 + 180.0) * 4.0) as usize] > 0).collect();
+        let next = AtomicUsize::new(0);
+        let all = Mutex::new(&mut far);
+        std::thread::scope(|s| {
+            for _ in 0..2 * WORKERS {
+                s.spawn(|| while let Some(&(lat, lon)) = places.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let Ok(p) = air.profile(lat, lon) else { continue };
+                    for (i, ft) in heights.iter().enumerate() {
+                        let Ok(z) = p.cruise_height(ft * FT) else { continue };
+                        let path = boom_core::boom::Path::with_step(&p, p.base(), z, 50.0);
+                        for (j, &m) in machs.iter().enumerate() {
+                            for k in 0..8 {
+                                let r = path.reach(k as f64 * 45.0, m, craft, 0.11 * 47.88) / 1000.0;
+                                if r > 0.0 { all.lock().unwrap()[i * machs.len() + j].push((r, lat, lon, k as f64 * 45.0)); }
+                            }
+                        }
+                    }
+                });
+            }
+        });
+    }
+    let mut out = Vec::new();
+    for (k, f) in far.iter_mut().enumerate() {
+        if f.is_empty() { continue; }
+        f.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let at = |s: f64| f[((f.len() - 1) as f64 * s) as usize].0;
+        let top = f[f.len() - 1];
+        let (ft, m) = (heights[k / machs.len()], machs[k % machs.len()]);
+        println!("{ft} ft Mach {m}: n {}, half within {:.0} km, 95% {:.0}, 99% {:.0}, 99.9% {:.0}, farthest {:.0} at {:?}", f.len(), at(0.5), at(0.95), at(0.99), at(0.999), top.0, (top.1, top.2, top.3));
+        out.push(json!({ "alt_ft": ft, "mach": m, "n": f.len(), "p50_km": at(0.5), "p95_km": at(0.95), "p99_km": at(0.99), "p999_km": at(0.999), "max_km": top.0 }));
+    }
+    let out = json!({ "run": manifest["run"], "rows": out });
+    std::fs::write("results/reach-check.json", format!("{out:#}\n")).map_err(|e| e.to_string())
+}
+
 /// `boom-ingest check`: how far the site's half-degree grid is from the full
 /// quarter-degree forecast, at the points in the middle of each square, where
 /// the difference is largest. Also the cost of the coarser height step.
@@ -582,6 +640,7 @@ fn main() -> ExitCode {
         Some("ask") => ask(&args[1..]),
         Some("check") => compare(),
         Some("check-world") => compare_world(),
+        Some("check-reach") => args.get(1).ok_or("usage: boom-ingest check-reach DIR".to_string()).and_then(|d| reach(d)),
         Some("bends") => match &args[1..] { [dir, out] => bends::bends(dir, out), _ => Err("usage: boom-ingest bends DIR OUT.json".into()) },
         Some("past") => args.get(1).ok_or("usage: boom-ingest past DIR".to_string()).and_then(|d| past(d)),
         _ => run(),

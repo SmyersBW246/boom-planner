@@ -362,6 +362,31 @@ impl Terrain {
     }
 }
 
+/// How far every place on Earth is from the nearest land, or from the nearest
+/// land where people live, in quarter-degree steps. The file counts in units
+/// of 2 km, rounded down, and stops at 510 km.
+pub struct Away(Vec<u8>);
+
+impl Away {
+    const N: f64 = 4.0; // points per degree
+    pub const ROWS: usize = 721;
+    pub const COLS: usize = 1440;
+
+    pub fn decode(b: &[u8]) -> Result<Self, String> {
+        if b.len() != Self::ROWS * Self::COLS { return Err("this is not a distance file".into()); }
+        Ok(Self(b.to_vec()))
+    }
+
+    /// Distance from a place, m. 0 on the land itself.
+    pub fn from(&self, lat: f64, lon: f64) -> f64 {
+        let (y, x) = (((90.0 - lat) * Self::N).clamp(0.0, 720.0), (lon + 180.0).rem_euclid(360.0) * Self::N);
+        let (r, c) = ((y as usize).min(Self::ROWS - 2), x as usize % Self::COLS);
+        let (fy, fx) = (y - r as f64, x - x.floor());
+        let at = |r: usize, c: usize| self.0[r * Self::COLS + c % Self::COLS] as f64;
+        2_000.0 * ((at(r, c) * (1.0 - fx) + at(r, c + 1) * fx) * (1.0 - fy) + (at(r + 1, c) * (1.0 - fx) + at(r + 1, c + 1) * fx) * fy)
+    }
+}
+
 /// "2026-12-21T18:00" from seconds since 1970, UTC.
 pub fn stamp(t: i64) -> String {
     let (d, s) = (t.div_euclid(86_400), t.rem_euclid(86_400));
