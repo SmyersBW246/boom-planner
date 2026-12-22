@@ -72,11 +72,11 @@ function newPlace() {
       : l.headwind_kt < 0 ? `${article(w)} ${int(w)} knot tailwind already carries you, which leaves less room to go faster.`
         : `${article(w)} ${int(w)} knot headwind slows you over the ground, which lets you fly a higher Mach number.`);
     const hold = l.buffered - MISS;
-    $('careful').textContent = `Forecasts usually miss by up to ${MISS.toFixed(2)} Mach, so a careful pilot would ${hold > 1 ? `hold ${mach(hold)}` : 'stay below Mach 1 here'}. The physical edge, with no safety margin, is ${mach(l.cutoff)}.`;
+    $('careful').textContent = `Forecasts usually miss by up to ${MISS.toFixed(2)} Mach, so a careful pilot would ${hold > 1 ? `hold ${mach(hold)}` : 'stay below Mach 1 here'}. The physical edge, with no safety margin, is ${mach(l.offtrack)}.`;
   } else {
     $('headline').innerHTML = `${here} you have to stay <b>below Mach 1</b> because no supersonic speed keeps the boom off the ground`;
     $('ground').textContent = 'The air below carries sound too slowly for this height and direction. Try another altitude, time or direction.';
-    $('careful').textContent = l.cutoff > 1 ? `With no safety margin the edge would be ${mach(l.cutoff)}, which is too close to use.` : '';
+    $('careful').textContent = l.offtrack > 1 ? `With no safety margin the edge would be ${mach(l.offtrack)}, which is too close to use.` : '';
   }
   s.mach = null;
   tryMach();
@@ -85,7 +85,7 @@ function newPlace() {
 
 function tryMach() {
   const l = spot.limit, p = route.points[s.i];
-  const m = Math.min(1.5, Math.max(1.001, s.mach ?? Math.floor((l.buffered ?? 1) * 1000) / 1000));
+  const m = Math.min(1.5, Math.max(1.001, s.mach ?? Number(down(l.buffered ?? 1))));
   const ray = ask({ op: 'ray', i: s.i, hour: p.hour, alt_ft: s.alt, signal_m: s.signal, heading: l.heading, mach: m });
   $('mach').value = m;
   $('mach-out').value = `Mach ${m.toFixed(3).replace(/0$/, '')}`;
@@ -93,14 +93,15 @@ function tryMach() {
   const who = place?.over ? place.name : 'the ground';
   let words;
   if (ray.reaches_ground) words = `Too fast. At this speed the boom reaches ${who}.`;
+  else if (m > l.offtrack) words = `Too fast. Straight ahead the boom turns back, but off to one side it reaches the ground.`;
   else {
     const up = feet(ray.caustic_m - spot.ground_m);
     words = l.buffered && m <= l.buffered + 1e-9
-      ? `Quiet. The boom bends back up ${up} ft above ${who}, so people below hear no boom.`
+      ? `Quiet. The boom bends back up ${up} ft above ${who}, so no boom lands. A faint rumble may still carry down.`
       : `Too close. The boom turns back only ${up} ft up. A small change in the wind could bring it down.`;
   }
   $('sky-say').textContent = words;
-  $('mach').setAttribute('aria-valuetext', `Mach ${m.toFixed(2)}. ${words}`);
+  $('mach').setAttribute('aria-valuetext', `${$('mach-out').value}. ${words}`);
   sky.show({
     ray, title: `Cruising at ${int(s.alt)} ft`, groundM: spot.ground_m, cruiseM: spot.cruise_m, safeM: l.safe_m,
     city: place?.over, sunHeight: sun(+date(spot.time), p.lat, p.lon),
@@ -155,7 +156,7 @@ function drawYear() {
   const st = id === 'all' ? YEAR.corridor : YEAR.stations.find(x => x.id == id);
   const good = d => pct(st[d].shares.find(x => x.mach === 1.1).share);
   const who = id === 'all' ? 'Along the whole way from Nebraska to New York' : `Over ${st.name}`;
-  $('year-say').innerHTML = `${who}, <i class="dot e"></i>eastbound flights had a good day <b>${good('east')}</b> of the time and <i class="dot w"></i>westbound flights <b>${good('west')}</b>.${id === 'all' ? ` This takes the worst of five balloon stations each time, for the ${st.east.n} times all five reported.` : ` From ${int(st.east.n)} balloon flights.`}`;
+  $('year-say').innerHTML = `${who}, <i class="dot e"></i>eastbound flights could do Mach 1.10 or faster <b>${good('east')}</b> of the time and <i class="dot w"></i>westbound flights <b>${good('west')}</b>.${id === 'all' ? ` This takes the worst of five balloon stations each time, for the ${st.east.n} times all five reported.` : ` From ${int(st.east.n)} balloon flights.`}`;
   chart.year(st);
 }
 
@@ -181,7 +182,7 @@ async function load() {
     try { localStorage.setItem('boom-route', JSON.stringify({ a: from, b: to, ...got })); } catch { /* storage full or blocked */ }
   } catch (e) {
     if (mine !== job) return;
-    const why = navigator.onLine === false ? 'You are offline' : 'Live weather did not load';
+    const why = navigator.onLine === false ? 'You are offline' : e.busy ? `The weather service has a limit on free requests, so try again ${e.busy}` : 'Live weather did not load';
     if (!same) {
       s.from = loaded.a; s.to = loaded.b;
       $('from').value = s.from; $('to').value = s.to;
@@ -215,7 +216,7 @@ const wave = () => { $('signal-out').value = `${$('signal').value} ft`; };
 $('signal').oninput = e => { const v = +e.target.value; s.signal = v === 300 ? 91.4 : v / 3.28084; wave(); later(newRoute); };
 
 $('station').innerHTML = '<option value="all">the whole Denver to New York route</option>' + YEAR.stations.map(x => `<option value="${x.id}">${x.name}</option>`).join('');
-$('station').value = YEAR.stations.find(x => x.name.startsWith('Upton')).id;
+$('station').value = 'all';
 $('station').onchange = drawYear;
 $('faint-say').textContent = `In 2012 NASA flew an F-18 near its own boom limit over California. For ${FAINT.passes.length} passes I compared NASA's published limit with mine, using that day's weather balloons. The typical difference is ${FAINT.rms.toFixed(3)} Mach. NASA's limits hardly changed over those days, so this shows the level is right, not that every small swing is caught.`;
 $('fc-say').textContent = `For ${int(FORECAST.soundings)} balloon flights I compared the limit from the forecast with the limit from the balloon. 95% were within ${MISS.toFixed(2)} Mach. These were short forecasts, so a flight many hours away will miss by more.`;

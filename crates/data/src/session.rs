@@ -220,7 +220,7 @@ impl Session {
         let dial: Vec<Value> = (0..72)
             .map(|k| {
                 let m = c.limit(k as f64 * 5.0, s.buffer);
-                json!([k as f64 * 5.0, m.mach_buffered, m.mach_cutoff])
+                json!([k as f64 * 5.0, m.mach_buffered, m.mach_offtrack])
             })
             .collect();
         let heights: Vec<Value> = (0..=15)
@@ -228,7 +228,7 @@ impl Session {
                 let ft = 30_000.0 + 2_000.0 * k as f64;
                 let (_, c) = self.column(i, hour, ft * FT).ok()?;
                 let m = c.limit(heading, s.buffer);
-                Some(json!([ft, m.mach_buffered, m.mach_cutoff]))
+                Some(json!([ft, m.mach_buffered, m.mach_offtrack]))
             })
             .collect();
         Ok(json!({

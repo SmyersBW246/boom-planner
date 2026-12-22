@@ -1,8 +1,7 @@
 # Work log
 
 ## Next
-1. Independent review, fix findings, log them in REVIEWS.md.
-2. Tag the level, close finished issues, report to Brewster with the file. Nothing goes public.
+Nothing left to build. Waiting for Brewster's comments. Nothing goes public until he says so.
 
 ## 2026-12-21
 - Plan approved. Milestones 1 to 4 and issues 1 to 10 opened (repo is private).
@@ -12,3 +11,4 @@
 - First live route, Denver to New York, 45,000 ft: 123 min at the limit against 149 min at Mach 0.85. Return: 133 against 210.
 - Year study, NASA comparison and forecast check done; results in `results/`.
 - Page built and checked at desktop, tablet and phone sizes. README, open issues, quiz and automatic checks added.
+- Independent review done, 7 points fixed, studies run again. Details in REVIEWS.md.

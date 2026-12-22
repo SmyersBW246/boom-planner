@@ -38,7 +38,7 @@ pub struct Limit {
     /// Theoretical cutoff Mach: the ray straight ahead just grazes the ground
     /// or the fastest layer above it.
     pub mach_cutoff: f64,
-    /// Limit with the safety buffer. None when no height below the aircraft
+    /// Limit with the safety buffer, and never above `mach_offtrack`. None when no height below the aircraft
     /// gives enough room.
     pub mach_buffered: Option<f64>,
     /// Lowest cutoff over every off-track direction. Never above `mach_cutoff`.
@@ -136,7 +136,8 @@ impl Column {
         Limit {
             heading,
             mach_cutoff,
-            mach_buffered: safe.map(|(v, _)| (v + headwind0) / a0),
+            // Never above the off-track edge, so no part of the shock lands to the side.
+            mach_buffered: safe.map(|(v, _)| ((v + headwind0) / a0).min(mach_offtrack)),
             mach_offtrack,
             z_peak: self.z[peak],
             z_safe: safe.map(|(_, z)| z),

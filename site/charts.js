@@ -52,7 +52,7 @@ const shade = m => m == null || m <= 1 ? null : STEPS[Math.max(0, Math.min(5, Ma
 export function map(route, at, names, pick) {
   const xy = route.points.map(p => project(p.lat, p.lon));
   let body = `<path class="land" d="${MAP.outline}"/><path d="${MAP.borders}"/>`;
-  body += `<path d="${line(xy)}" style="stroke:#fff;stroke-width:13;stroke-linecap:round"/>`;
+  body += `<path d="${line(xy)}" style="stroke:#5b78ad;stroke-width:11;stroke-linecap:round"/>`;
   for (let i = 1; i < xy.length; i++) {
     const a = route.points[i - 1].limit.buffered, b = route.points[i].limit.buffered;
     const s = a == null || b == null ? null : shade((a + b) / 2);
@@ -70,6 +70,7 @@ export function map(route, at, names, pick) {
   const k = 200, y0 = 588;
   STEPS.forEach((c, i) => { body += `<rect x="${k + i * 62}" y="${y0}" width="60" height="10" fill="${c}"/>`; });
   body += text(k - 10, y0 + 11, 'Mach 1.0', `text-anchor="end" style="font-size:${big * 0.9}px"`) + text(k + 382, y0 + 11, '1.3 or more', `style="font-size:${big * 0.9}px"`);
+  if (route.points.some(p => shade(p.limit.buffered) == null)) body += `<path d="M${k + 500} ${y0 + 5}h50" style="stroke:#d63f17;stroke-width:8;stroke-dasharray:3 4"/>` + text(k + 560, y0 + 11, 'Must stay below Mach 1', `style="font-size:${big * 0.9}px"`);
   const svg = put('map', 975, 615, body, 'Map of the route, coloured by speed limit', (x, y) => {
     const i = closest(xy.map((_, j) => j), j => Math.hypot(xy[j][0] - x, xy[j][1] - y));
     if (Math.hypot(xy[i][0] - x, xy[i][1] - y) > 60) return null;
@@ -87,13 +88,13 @@ export function strip(route, at, towns, pick) {
   const W = width('strip'), H = 290, L = 44, R = W - 16, T = 34, B = H - 46;
   const P = route.points, miles = 0.621371;
   const lim = P.map(p => p.limit.buffered);
-  const hi = Math.max(1.12, ...P.map(p => p.limit.cutoff)) + 0.02;
-  const lo = Math.min(1, ...lim.map(m => m ?? 1), ...P.map(p => p.limit.cutoff)) - 0.02;
+  const hi = Math.max(1.12, ...P.map(p => p.limit.offtrack)) + 0.02;
+  const lo = Math.min(1, ...lim.map(m => m ?? 1), ...P.map(p => p.limit.offtrack)) - 0.02;
   const X = scale(0, route.km, L, R), Y = scale(lo, hi, B, T);
   let b = '';
   for (const t of ticks(lo, hi, hi - lo > 0.22 ? 0.1 : 0.05)) b += rule(L, Y(t), R, Y(t)) + text(L - 8, Y(t) + 4, t.toFixed(2), 'text-anchor="end"');
   b += text(0, 14, 'Speed limit along the way, Mach', '');
-  b += `<path d="${line(P.map(p => [X(p.km), Y(p.limit.cutoff)]))}" fill="none" stroke="#4d5b7c" stroke-width="1.5" stroke-dasharray="2 4"/>`;
+  b += `<path d="${line(P.map(p => [X(p.km), Y(p.limit.offtrack)]))}" fill="none" stroke="#4d5b7c" stroke-width="1.5" stroke-dasharray="2 4"/>`;
   let run = [];
   const flush = () => {
     if (run.length) {
@@ -121,7 +122,7 @@ export function strip(route, at, towns, pick) {
   const index = px => closest(P.map((_, j) => j), j => Math.abs(X(P[j].km) - px));
   const svg = put('strip', W, H, b, 'Speed limit along the route', px => {
     const p = P[index(px)], m = p.limit.buffered;
-    return { say: `${int(p.km * miles)} miles, ${span(p.minutes)} after departure\n${m > 1 ? 'Limit ' + mach(m) : 'No quiet supersonic speed'}\nEdge ${mach(p.limit.cutoff)}`, mark: rule(X(p.km), T, X(p.km), B) };
+    return { say: `${int(p.km * miles)} miles, ${span(p.minutes)} after departure\n${m > 1 ? 'Limit ' + mach(m) : 'No quiet supersonic speed'}\nEdge ${mach(p.limit.offtrack)}`, mark: rule(X(p.km), T, X(p.km), B) };
   });
   svg.setAttribute('role', 'group');
   const go = e => { const r = svg.getBoundingClientRect(); pick(index((e.clientX - r.left) * W / r.width)); };
@@ -234,7 +235,7 @@ export function year(s) {
     b += `<path d="${line(med)}" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round"/><path d="${line(med)}" fill="none" stroke="${colour}" stroke-width="3" stroke-linejoin="round"/>`;
     b += text(R + 8, med.at(-1)[1] + 4, dir === 'east' ? 'Eastbound' : 'Westbound', 'class="strong"');
   }
-  b += text(L + 8, T + 16, 'Good days: Mach 1.10 or faster', 'class="strong" style="paint-order:stroke;stroke:#eaf1fb;stroke-width:5"');
+  b += text(L + 8, T + 16, 'Good times: Mach 1.10 or faster', 'class="strong" style="paint-order:stroke;stroke:#eaf1fb;stroke-width:5"');
   const slots = Object.keys(seen).map(Number);
   put('year', W, H, b, `Speed limit through ${YEAR.year}, eastbound and westbound`, x => {
     const i = closest(slots, j => Math.abs(X(j) - x)), v = seen[i];
@@ -243,7 +244,7 @@ export function year(s) {
     return { say: `${when}, ${i % 2 ? 'noon' : 'midnight'} UTC\nEastbound ${t(v.east)}\nWestbound ${t(v.west)}`, mark: rule(X(i), T, X(i), B).replace('class="grid"', 'stroke="#0d1b3e"') };
   });
   const cell = m => m ? `<td>${down(m.median)}</td><td>${pct(m.usable)}</td>` : '<td>none</td><td>none</td>';
-  $('year-table').innerHTML = `<table><tr><th>Month</th><th>Eastbound, typical limit</th><th>Good days</th><th>Westbound, typical limit</th><th>Good days</th></tr>${MONTHS.map((m, i) => `<tr><td>${m}</td>${cell(s.east.months[i])}${cell(s.west.months[i])}</tr>`).join('')}</table>`;
+  $('year-table').innerHTML = `<table><tr><th>Month</th><th>Eastbound, typical limit</th><th>Mach 1.10 or faster</th><th>Westbound, typical limit</th><th>Mach 1.10 or faster</th></tr>${MONTHS.map((m, i) => `<tr><td>${m}</td>${cell(s.east.months[i])}${cell(s.west.months[i])}</tr>`).join('')}</table>`;
 }
 
 export function faint() {

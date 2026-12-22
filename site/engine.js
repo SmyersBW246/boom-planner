@@ -23,12 +23,13 @@ async function get(url) {
   if (!r.ok) {
     let why = 'the weather service did not answer';
     try { why = JSON.parse(text).reason || why; } catch { /* not JSON */ }
-    throw new Error(why);
+    throw Object.assign(new Error(why), { busy: r.status === 429 && (/minute/i.test(why) ? 'in a minute' : /hour/i.test(why) ? 'in an hour' : 'later') });
   }
   return text;
 }
 
 const kept = new Map();
+const ground = new Map();   // terrain never changes, so ask for it once per route
 const HALF_HOUR = 18e5;
 
 /** Downloads weather and terrain for a route, as a "load" question. */
@@ -43,9 +44,10 @@ export async function download(from, to) {
   for (let i = 0; i < flat.length; i += 100) parts.push(flat.slice(i, i + 100));
   const [weather, ...heights] = await Promise.all([
     get(`https://api.open-meteo.com/v1/gfs?latitude=${list(s.points, 0)}&longitude=${list(s.points, 1)}&models=gfs_global&wind_speed_unit=ms&forecast_hours=30&hourly=${s.variables}`),
-    ...parts.map(p => get(`https://api.open-meteo.com/v1/elevation?latitude=${list(p, 0)}&longitude=${list(p, 1)}`)),
+    ...(ground.has(key) ? [] : parts).map(p => get(`https://api.open-meteo.com/v1/elevation?latitude=${list(p, 0)}&longitude=${list(p, 1)}`)),
   ]);
-  const h = heights.flatMap(t => JSON.parse(t).elevation);
+  if (!ground.has(key)) ground.set(key, heights.flatMap(t => JSON.parse(t).elevation));
+  const h = ground.get(key);
   const terrain = s.terrain.map((t, i) => h.slice(i * t.length, (i + 1) * t.length));
   const got = { at: Date.now(), q: { op: 'load', from, to, terrain, weather } };
   kept.set(key, got);

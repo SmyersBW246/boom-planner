@@ -1,5 +1,5 @@
 //! The page talks to the physics through three functions: `alloc`, `call`
-//! and `free`. A question goes in as UTF-8 JSON and the answer comes back as
+//! and `release`. A question goes in as UTF-8 JSON and the answer comes back as
 //! UTF-8 JSON, with its length in the first four bytes.
 use boom_data::session::App;
 use std::cell::RefCell;

@@ -2,7 +2,7 @@
 
 Pick two cities and a cruise altitude. The page loads the current weather forecast and tells you the fastest a supersonic jet could fly at each point on the way without its sonic boom reaching the ground.
 
-On the evening of December 21, 2026, a jet at 45,000 ft going from Denver to New York could cross New York at Mach 1.09. Going the other way it could do Mach 1.26, because a 99 knot headwind slowed it over the ground.
+On the evening of December 21, 2026, a jet at 45,000 ft going from Denver to New York could cross New York at Mach 1.09. Going the other way it could do Mach 1.23, because an 83 knot headwind slowed it over the ground.
 
 ## How it works
 

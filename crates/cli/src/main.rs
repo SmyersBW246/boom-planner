@@ -17,13 +17,18 @@ boom forecast DIR OUT.json           forecast against balloons (downloads)";
 /// Downloads with curl, which ships with Windows, macOS and most Linuxes.
 pub fn fetch(url: &str) -> Res<String> {
     let o = Command::new("curl")
-        .args(["-sS", "--max-time", "60", "--retry", "2", url])
+        .args(["-sS", "--max-time", "60", url])
         .output()
         .map_err(|e| format!("could not run curl: {e}"))?;
     if !o.status.success() {
         return Err(String::from_utf8_lossy(&o.stderr).trim().to_string());
     }
-    String::from_utf8(o.stdout).map_err(|_| "unreadable reply".into())
+    let text = String::from_utf8(o.stdout).map_err(|_| "unreadable reply")?;
+    // The weather service explains refusals, such as its hourly limit, in the reply.
+    match serde_json::from_str::<Value>(&text) {
+        Ok(v) if v["error"] == true => Err(format!("weather service: {}", v["reason"].as_str().unwrap_or("refused"))),
+        _ => Ok(text),
+    }
 }
 
 fn coords(s: &str) -> Res<Value> {

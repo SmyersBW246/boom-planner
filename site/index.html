@@ -70,7 +70,7 @@
 
 <section class="year" aria-labelledby="year-title">
   <h2 id="year-title">How often does this work?</h2>
-  <p class="lede">Weather balloons measure the real air twice a day. I ran every usable balloon flight of 2026 through the same physics at 45,000 ft. Here, a day counts as good if you could fly Mach 1.10 or faster without a boom on the ground. That line is my own choice: any slower and the trip is only a little shorter than on an ordinary jet.</p>
+  <p class="lede">Weather balloons measure the real air twice a day. I ran every usable balloon flight of 2026 through the same physics at 45,000 ft. A balloon flight counts as good if you could fly Mach 1.10 or faster at that time without a boom on the ground. That line is my own choice. In still air, Mach 1.10 takes 23% less time than the Mach 0.85 of an ordinary jet.</p>
   <label class="pick">Balloon data over <select id="station"></select></label>
   <p id="year-say" class="big"></p>
   <div id="year"></div>
@@ -89,13 +89,14 @@
   <h2 id="fine-title">What it does not know</h2>
   <ul>
     <li><strong>Manoeuvres.</strong> Turning, climbing or speeding up can focus a boom onto the ground even below the limit. This covers steady, level flight only.</li>
+    <li><strong>What is left of the sound.</strong> Below the height where the boom turns back, a faint rumble can still reach the ground. I do not work out how loud it is, so quiet here does not mean a flight meets any legal noise limit.</li>
     <li><strong>The aircraft.</strong> No engine, fuel or drag limits. Flying just above Mach 1 burns a lot of fuel, so a limit of Mach 1.02 is quiet but not practical. Flight times cover cruise only, with no climb or descent.</li>
     <li><strong>The safety margin for a real airliner.</strong> The sound must turn back well above the ground. How far depends on the length of the aircraft's pressure wave. I use 300 ft, the longest NASA charted in 1974, because I found no measured value for an airliner.</li>
     <li><strong>Turbulence and sharp peaks.</strong> Weather is taken about every 65 miles along the route, and the ground is the highest of nine samples around each point.</li>
   </ul>
   <label class="signal" for="signal">Pressure wave length <output id="signal-out"></output></label>
   <input type="range" id="signal" min="100" max="500" step="10" value="300" aria-describedby="signal-say">
-  <p id="signal-say" class="quiet">Longer waves need a bigger safety margin and lower every limit on this page except the 2026 balloon results.</p>
+  <p id="signal-say" class="quiet">Longer waves need a bigger safety margin, so they lower the speed limits for your flight. The balloon and NASA sections do not change.</p>
   <h3>Sources</h3>
   <ul class="sources">
     <li>Physics and safety margin: <a href="https://ntrs.nasa.gov/citations/19740023383">NASA CR-2417</a> (Haglund and Kane, 1974) and <a href="https://ntrs.nasa.gov/citations/20160007348">NASA's FaINT flight tests</a> (Cliatt, Hill and Haering).</li>
