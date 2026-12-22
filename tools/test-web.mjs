@@ -16,9 +16,10 @@ const page = fs.readFileSync(`${out}/index.html`, 'utf8');
 
 // 1. The page's physics against the native program.
 const physics = await wrap(built('physics'));
-const { hours } = json(`${dir}/manifest.json`);
+const { hours, upper } = json(`${dir}/manifest.json`);
 physics.add(0, built('terrain'));
 physics.ask({ op: 'forecast', first: Date.parse(hours[0].time + 'Z') / 1000, count: hours.length });
+physics.add(2, gunzipSync(fs.readFileSync(`${dir}/${upper.file}`)));
 for (const h of hours) physics.add(1, gunzipSync(fs.readFileSync(`${dir}/${h.file}`)));
 
 const airports = json('web/data/airports.json'), at = code => airports.find(a => a[0] === code).slice(4, 6);
@@ -33,6 +34,8 @@ const questions = [
   { op: 'spot', i: 20, ...base, heading: 80 },
   { op: 'ray', i: 20, ...base, heading: 80, mach: 1.03 },
   { op: 'ray', i: 20, ...base, heading: 80, mach: 1.3 },
+  { op: 'beyond', i: 20, ...base, heading: 80, mach: 1.03 },
+  { op: 'beyond', i: 20, ...base, heading: 80, mach: 1.3 },
   { op: 'field', ...base, heading: 80, step_m: 100 },
   { op: 'compare', hour: 0, altitudes: [35000, 60000], signal_m: 91.4, step_m: 100, craft, fields_ft: [5434, 13] },
   { op: 'path', stops: [at('DEN'), at('JFK')], bends: [[[41.6, -97.2], [42.3, -88.1]]] },
@@ -61,6 +64,7 @@ for (const bad of [{}, { op: 'nope' }, { op: 'path', stops: [[0, 0], [1, 1]] }, 
   assert.throws(() => physics.ask(bad), Error, JSON.stringify(bad));
 }
 assert.throws(() => physics.add(1, new Uint8Array(50)));
+assert.throws(() => physics.add(2, new Uint8Array(50)));
 
 // 2. Airports: unique codes, on the forecast grid, and found by code, label and name.
 const bundle = async (entry, data) => {

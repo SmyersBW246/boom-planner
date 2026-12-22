@@ -10,6 +10,7 @@ onmessage = async ({ data: d }) => {
   try {
     const x = await ready;
     if (d.hour) x.add(1, d.hour);
+    else if (d.upper) x.add(2, d.upper);
     else postMessage({ id: d.id, answer: x.ask(d.q) });
   } catch (e) {
     if (d.id) postMessage({ id: d.id, error: e.message });

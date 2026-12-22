@@ -59,7 +59,8 @@ impl Profile {
                 && l.p.is_finite()
                 && l.p > 0.0
                 && (150.0..340.0).contains(&l.t)
-                && l.east.hypot(l.north) < 150.0;
+                // The winter jet near 50 km can pass 150 m/s.
+                && l.east.hypot(l.north) < if l.z < 25_000.0 { 150.0 } else { 300.0 };
             if !ok {
                 return Err(ProfileError::BadValue { z: l.z });
             }

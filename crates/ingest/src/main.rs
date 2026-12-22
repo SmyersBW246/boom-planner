@@ -10,7 +10,10 @@
 mod bends;
 
 use boom_core::{Buffer, Column, Profile, FT};
-use boom_data::grid::{field, stamp, Hour, CELLS, COLS, FIELDS, LEVELS, NORTH, ROWS, STEP, WEST};
+use boom_data::grid::{
+    field, stamp, Hour, Upper, CELLS, COLS, FIELDS, HIGH, HIGH_CELLS, HIGH_COLS, HIGH_FIELDS, HIGH_NORTH, HIGH_ROWS, HIGH_STEP,
+    LEVELS, NORTH, ROWS, STEP, WEST,
+};
 use grib::LatLons;
 use boom_data::planner::Planner;
 use flate2::{read::GzDecoder, write::GzEncoder, Compression};
@@ -50,11 +53,27 @@ fn s3_file(run: i64, f: i64, grid: &str) -> String {
     format!("{S3}/gfs.{d}/{h}/atmos/gfs.t{h}z.pgrb2.{grid}.f{f:03}")
 }
 
-fn from_nomads(run: i64, f: i64) -> Res<Vec<u8>> {
+/// The messages wanted from a forecast file.
+#[derive(Clone, Copy, PartialEq)]
+enum Part {
+    /// The ground and the air up to 70 hPa, for the hourly files.
+    Low,
+    /// The air above that.
+    High,
+}
+
+impl Part {
+    fn levels(self) -> Vec<f64> {
+        match self { Part::Low => LEVELS.iter().map(|&p| p as f64).collect(), Part::High => HIGH.to_vec() }
+    }
+}
+
+fn from_nomads(run: i64, f: i64, part: Part) -> Res<Vec<u8>> {
     let (d, h) = names(run);
     let mut u = format!("{NOMADS}?dir=%2Fgfs.{d}%2F{h}%2Fatmos&file=gfs.t{h}z.pgrb2.0p25.f{f:03}&subregion=");
     u += &format!(
-        "&toplat={NORTH}&bottomlat={}&leftlon={}&rightlon={}",
+        "&toplat={}&bottomlat={}&leftlon={}&rightlon={}",
+        if part == Part::Low { NORTH } else { HIGH_NORTH },
         NORTH - STEP * (ROWS - 1) as f64,
         WEST + 360.0,
         WEST + 360.0 + STEP * (COLS - 1) as f64
@@ -62,19 +81,21 @@ fn from_nomads(run: i64, f: i64) -> Res<Vec<u8>> {
     for v in ["HGT", "TMP", "UGRD", "VGRD", "PRES"] {
         u += &format!("&var_{v}=on");
     }
-    for l in LEVELS {
+    for l in part.levels() {
         u += &format!("&lev_{l}_mb=on");
     }
-    u += "&lev_surface=on&lev_2_m_above_ground=on&lev_10_m_above_ground=on";
+    if part == Part::Low {
+        u += "&lev_surface=on&lev_2_m_above_ground=on&lev_10_m_above_ground=on";
+    }
     let b = curl(&[&u])?;
     if !b.starts_with(b"GRIB") { Err("NOMADS sent something other than weather data".into()) } else { Ok(b) }
 }
 
-fn from_s3(run: i64, f: i64) -> Res<Vec<u8>> {
-    s3_fields(run, f, "0p25")
+fn from_s3(run: i64, f: i64, part: Part) -> Res<Vec<u8>> {
+    s3_fields(run, f, "0p25", part)
 }
 
-fn s3_fields(run: i64, f: i64, grid: &str) -> Res<Vec<u8>> {
+fn s3_fields(run: i64, f: i64, grid: &str, part: Part) -> Res<Vec<u8>> {
     let url = s3_file(run, f, grid);
     let index = String::from_utf8(curl(&[&format!("{url}.idx")])?).map_err(|_| "unreadable index")?;
     let rows: Vec<Vec<&str>> = index.lines().map(|l| l.split(':').collect()).collect();
@@ -82,7 +103,7 @@ fn s3_fields(run: i64, f: i64, grid: &str) -> Res<Vec<u8>> {
     // Neighbouring messages are fetched together.
     let mut parts: Vec<(u64, Option<u64>)> = Vec::new();
     for (i, r) in rows.iter().enumerate() {
-        if r.len() < 5 || !wanted(r[3], r[4]) {
+        if r.len() < 5 || !wanted(r[3], r[4], part) {
             continue;
         }
         let (a, b) = (start(r)?, rows.get(i + 1).map(start).transpose()?);
@@ -110,20 +131,20 @@ fn s3_fields(run: i64, f: i64, grid: &str) -> Res<Vec<u8>> {
     Ok(o.stdout)
 }
 
-fn wanted(var: &str, level: &str) -> bool {
+fn wanted(var: &str, level: &str, part: Part) -> bool {
     match level {
-        "surface" => matches!(var, "HGT" | "PRES"),
-        "2 m above ground" => var == "TMP",
-        "10 m above ground" => matches!(var, "UGRD" | "VGRD"),
+        "surface" if part == Part::Low => matches!(var, "HGT" | "PRES"),
+        "2 m above ground" if part == Part::Low => var == "TMP",
+        "10 m above ground" if part == Part::Low => matches!(var, "UGRD" | "VGRD"),
         _ => {
             matches!(var, "HGT" | "TMP" | "UGRD" | "VGRD")
-                && level.strip_suffix(" mb").and_then(|p| p.parse().ok()).is_some_and(|p: u16| LEVELS.contains(&p))
+                && level.strip_suffix(" mb").and_then(|p| p.parse().ok()).is_some_and(|p: f64| part.levels().contains(&p))
         }
     }
 }
 
 /// Which stored field a message fills, from its GRIB2 codes.
-fn slot(category: u8, number: u8, surface: u8, value: f64) -> Option<usize> {
+fn slot(category: u8, number: u8, surface: u8, value: f64, part: Part) -> Option<usize> {
     let var = match (category, number) {
         (3, 5) => 0, // geopotential height
         (0, 0) => 1, // temperature
@@ -133,24 +154,29 @@ fn slot(category: u8, number: u8, surface: u8, value: f64) -> Option<usize> {
         _ => return None,
     };
     match surface {
+        100 if var < 4 => {
+            // Levels are written as a decimal in the file, so 0.7 hPa may not be exactly 70 Pa.
+            let level = part.levels().iter().position(|p| (p * 100.0 / value - 1.0).abs() < 1e-3)?;
+            Some(if part == Part::Low { field(level, var) } else { 4 * level + var })
+        }
+        _ if part == Part::High => None,
         1 if var == 0 => Some(0),
         1 if var == 4 => Some(1),
         103 if var == 1 && value == 2.0 => Some(2),
         103 if (var == 2 || var == 3) && value == 10.0 => Some(var + 1),
-        100 if var < 4 => LEVELS.iter().position(|&p| p as f64 * 100.0 == value).map(|l| field(l, var)),
         _ => None,
     }
 }
 
 /// Every wanted field at every point the file holds: (field, lat, lon, value).
-fn each(grib: Vec<u8>, mut f: impl FnMut(usize, f64, f64, f32)) -> Res<()> {
+fn each(grib: Vec<u8>, part: Part, mut f: impl FnMut(usize, f64, f64, f32)) -> Res<()> {
     let g = grib::from_bytes(grib).map_err(|e| format!("unreadable GRIB: {e:?}"))?;
     for (_, m) in g.iter() {
         let d = m.prod_def();
         let (Some(c), Some(n), Some((s, _))) = (d.parameter_category(), d.parameter_number(), d.fixed_surfaces()) else {
             continue;
         };
-        let Some(k) = slot(c, n, s.surface_type, s.value()) else { continue };
+        let Some(k) = slot(c, n, s.surface_type, s.value(), part) else { continue };
         let places = m.latlons().map_err(|e| format!("{e:?}"))?;
         let values = grib::Grib2SubmessageDecoder::from(m)
             .and_then(|d| d.dispatch().map(|v| v.collect::<Vec<f32>>()))
@@ -163,13 +189,52 @@ fn each(grib: Vec<u8>, mut f: impl FnMut(usize, f64, f64, f32)) -> Res<()> {
     Ok(())
 }
 
+/// Which cell of a grid a place is, if it is on one.
+fn cell(lat: f64, lon: f64, north: f64, step: f64, rows: usize, cols: usize) -> Option<usize> {
+    let (r, c) = ((north - lat) / step, (lon - WEST) / step);
+    let on = |x: f64, n: usize| (x - x.round()).abs() < 1e-3 && x.round() >= 0.0 && x.round() < n as f64;
+    (on(r, rows) && on(c, cols)).then(|| r.round() as usize * cols + c.round() as usize)
+}
+
+/// One frame of the upper-air file.
+fn read_high(grib: Vec<u8>) -> Res<Vec<f32>> {
+    let mut data = vec![f32::NAN; HIGH_FIELDS * HIGH_CELLS];
+    each(grib, Part::High, |k, lat, lon, v| {
+        if let Some(i) = cell(lat, lon, HIGH_NORTH, HIGH_STEP, HIGH_ROWS, HIGH_COLS) {
+            data[k * HIGH_CELLS + i] = v;
+        }
+    })?;
+    match data.iter().position(|v| !v.is_finite()) {
+        Some(i) => Err(format!("upper-air field {} has gaps", i / HIGH_CELLS)),
+        None => Ok(data),
+    }
+}
+
+/// NOMADS first, and the copy on S3 when that fails, unless one was asked for.
+fn fetch<T>(source: Option<&str>, run: i64, f: i64, part: Part, use_it: impl Fn(Vec<u8>) -> Res<T>) -> Res<T> {
+    let s3 = || from_s3(run, f, part).and_then(&use_it);
+    let nomads = || from_nomads(run, f, part).and_then(&use_it);
+    match source {
+        Some("s3") => s3(),
+        Some("nomads") => nomads(),
+        _ => nomads().or_else(|e| {
+            eprintln!("hour {f}: {e}; trying the S3 copy");
+            std::thread::sleep(Duration::from_secs(1));
+            s3()
+        }),
+    }
+}
+
+fn gzip(bytes: &[u8]) -> Res<Vec<u8>> {
+    let mut z = GzEncoder::new(Vec::new(), Compression::best());
+    z.write_all(bytes).and_then(|_| z.finish()).map_err(|e| e.to_string())
+}
+
 fn read(grib: Vec<u8>, run: i64, valid: i64) -> Res<Hour> {
     let mut data = vec![f32::NAN; FIELDS * CELLS];
-    each(grib, |k, lat, lon, v| {
-        let (r, c) = ((NORTH - lat) / STEP, (lon - WEST) / STEP);
-        let on = |x: f64, n: usize| (x - x.round()).abs() < 1e-3 && x.round() >= 0.0 && x.round() < n as f64;
-        if on(r, ROWS) && on(c, COLS) {
-            data[k * CELLS + r.round() as usize * COLS + c.round() as usize] = v;
+    each(grib, Part::Low, |k, lat, lon, v| {
+        if let Some(i) = cell(lat, lon, NORTH, STEP, ROWS, COLS) {
+            data[k * CELLS + i] = v;
         }
     })?;
     let h = Hour { valid, run, data };
@@ -189,6 +254,21 @@ fn check(h: &Hour) -> Res<()> {
             if p.top() < 16_000.0 || p.levels().len() < 12 {
                 return Err(format!("the air above row {r}, column {c} is incomplete"));
             }
+        }
+    }
+    Ok(())
+}
+
+/// Refuses upper air that is out of order or impossible.
+fn check_high(u: &Upper) -> Res<()> {
+    for (n, v) in u.data.chunks(HIGH_CELLS).enumerate() {
+        let (level, var) = (n % HIGH_FIELDS / 4, n % 4);
+        let (lo, hi) = match var { 0 => (18_000.0, 72_000.0), 1 => (150.0, 340.0), _ => (-250.0, 250.0) };
+        if let Some(x) = v.iter().find(|x| !(lo..=hi).contains(*x)) {
+            return Err(format!("impossible {} of {x} at {} hPa", ["height", "temperature", "wind", "wind"][var], HIGH[level]));
+        }
+        if var == 0 && level > 0 && v.iter().zip(&u.data[(n - 4) * HIGH_CELLS..]).any(|(a, b)| a <= b) {
+            return Err(format!("the height of {} hPa is out of order", HIGH[level]));
         }
     }
     Ok(())
@@ -241,7 +321,19 @@ fn run() -> Res<()> {
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let next = AtomicUsize::new(0);
     let done = Mutex::new(Vec::new());
-    std::thread::scope(|s| {
+    let high = std::thread::scope(|s| {
+        // One more connection fetches the upper air, every six hours.
+        let high = s.spawn(|| -> Res<Value> {
+            let mut data = Vec::new();
+            for f in (first..=first + hours).step_by(6) {
+                data.extend(fetch(source.as_deref(), run, f, Part::High, read_high)?);
+            }
+            let u = Upper { first: run + first * 3600, every: 21_600, data };
+            check_high(&u)?;
+            let (name, b) = (format!("{folder}/upper.bpu"), gzip(&u.encode()?)?);
+            std::fs::write(Path::new(out).join(&name), &b).map_err(|e| e.to_string())?;
+            Ok(json!({ "file": name, "bytes": b.len() }))
+        });
         for _ in 0..WORKERS {
             s.spawn(|| loop {
                 let f = first + next.fetch_add(1, Ordering::Relaxed) as i64;
@@ -249,20 +341,7 @@ fn run() -> Res<()> {
                     break;
                 }
                 let valid = run + f * 3600;
-                let one = |get: fn(i64, i64) -> Res<Vec<u8>>| -> Res<Vec<u8>> {
-                    let bytes = read(get(run, f)?, run, valid)?.encode()?;
-                    let mut z = GzEncoder::new(Vec::new(), Compression::best());
-                    z.write_all(&bytes).and_then(|_| z.finish()).map_err(|e| e.to_string())
-                };
-                let got = match source.as_deref() {
-                    Some("s3") => one(from_s3),
-                    Some("nomads") => one(from_nomads),
-                    _ => one(from_nomads).or_else(|e| {
-                        eprintln!("hour {f}: {e}; trying the S3 copy");
-                        std::thread::sleep(Duration::from_secs(1));
-                        one(from_s3)
-                    }),
-                };
+                let got = fetch(source.as_deref(), run, f, Part::Low, |b| gzip(&read(b, run, valid)?.encode()?));
                 let name = format!("{folder}/f{f:03}.bpg");
                 let r = got.and_then(|b| {
                     std::fs::write(Path::new(out).join(&name), &b).map_err(|e| e.to_string())?;
@@ -271,15 +350,19 @@ fn run() -> Res<()> {
                 done.lock().unwrap().push(r.map_err(|e| format!("hour {f}: {e}")));
             });
         }
+        high.join().unwrap_or_else(|_| Err("could not be read".into()))
     });
+    // Only the secondary booms need the upper air, so the forecast is still
+    // published without it and the page says what is missing.
+    let high = high.map_err(|e| eprintln!("no upper air this time: {e}")).ok();
     // All hours or nothing: the manifest is written last, so the site keeps
     // the previous forecast if anything failed.
     let mut rows = done.into_inner().unwrap().into_iter().collect::<Res<Vec<_>>>()?;
     rows.sort_by_key(|r| r.0);
-    let total: u64 = rows.iter().map(|r| r.1["bytes"].as_u64().unwrap()).sum();
+    let total = rows.iter().map(|r| r.1["bytes"].as_u64().unwrap()).sum::<u64>() + high.as_ref().map_or(0, |h| h["bytes"].as_u64().unwrap());
     let manifest = json!({
         "format": 1, "model": "NOAA GFS 0.25 degree, sampled every 0.5 degree",
-        "run": stamp(run), "made": stamp(now()),
+        "run": stamp(run), "made": stamp(now()), "upper": high,
         "hours": rows.into_iter().map(|r| r.1).collect::<Vec<_>>(),
     });
     let tmp = Path::new(out).join("manifest.tmp");
@@ -306,6 +389,11 @@ fn ask(args: &[String]) -> Res<()> {
             planner.call(&json!({ "op": "forecast", "first": Hour::decode(&b)?.valid, "count": hours.len() }).to_string());
         }
         planner.add_hour(&b)?;
+    }
+    if let Some(file) = manifest["upper"]["file"].as_str() {
+        let mut b = Vec::new();
+        GzDecoder::new(&open(&Path::new(dir).join(file))?[..]).read_to_end(&mut b).map_err(|e| e.to_string())?;
+        planner.add_upper(&b)?;
     }
     for q in questions {
         println!("{}", planner.call(q));
@@ -347,7 +435,7 @@ fn past(dir: &str) -> Res<()> {
                 if Path::new(&path).exists() {
                     continue;
                 }
-                let got = s3_fields(run, f, "0p50").and_then(|b| read(b, run, run + f * 3600)?.encode()).and_then(|b| {
+                let got = s3_fields(run, f, "0p50", Part::Low).and_then(|b| read(b, run, run + f * 3600)?.encode()).and_then(|b| {
                     let mut z = GzEncoder::new(Vec::new(), Compression::default());
                     let b = z.write_all(&b).and_then(|_| z.finish()).map_err(|e| e.to_string())?;
                     let part = format!("{path}.part");
@@ -369,9 +457,9 @@ fn past(dir: &str) -> Res<()> {
 /// the difference is largest. Also the cost of the coarser height step.
 fn compare() -> Res<()> {
     let run = newest(6)?;
-    let (bytes, valid) = (from_nomads(run, 6)?, run + 6 * 3600);
+    let (bytes, valid) = (from_nomads(run, 6, Part::Low)?, run + 6 * 3600);
     let mut full = vec![[f32::NAN; FIELDS]; CELLS];
-    each(bytes.clone(), |k, lat, lon, v| {
+    each(bytes.clone(), Part::Low, |k, lat, lon, v| {
         let (r, c) = ((NORTH - lat) / STEP - 0.5, (lon - WEST) / STEP - 0.5);
         if (r - r.round()).abs() < 1e-3 && (c - c.round()).abs() < 1e-3 && r > -0.1 && c > -0.1 {
             full[r.round() as usize * COLS + c.round() as usize][k] = v;

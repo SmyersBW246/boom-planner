@@ -57,7 +57,7 @@ Nothing here is online. Putting it online takes a Cloudflare account, its token 
 
 ## What it leaves out
 
-The command line keeps the jet straight and level. The site adds an estimated climb and descent, flown below the speed of sound. Descending lowers the limit, and speeding up or turning above it can focus a boom onto the ground. Turbulence is ignored. Below the turning height a faint rumble can still arrive, and the page does not predict how loud it is, so "quiet" here does not show that a flight meets the FAA's proposed limit. The pressures are for a jet shaped like Concorde, and a jet built to be quiet would do better. The full list is in [ASSUMPTIONS.md](ASSUMPTIONS.md) and [OPEN_ISSUES.md](OPEN_ISSUES.md). This is a student project and is not for flight planning.
+The command line keeps the jet straight and level. The site adds an estimated climb and descent, flown below the speed of sound. Descending lowers the limit, and speeding up or turning above it can focus a boom onto the ground. Turbulence is ignored. The site estimates the faint rumble below the turning height and any secondary boom that comes back from high in the air. Both are rough, so "quiet" here does not show that a flight meets the FAA's proposed limit. The pressures are for a jet shaped like Concorde, and a jet built to be quiet would do better. The full list is in [ASSUMPTIONS.md](ASSUMPTIONS.md) and [OPEN_ISSUES.md](OPEN_ISSUES.md). This is a student project and is not for flight planning.
 
 ## Layout
 

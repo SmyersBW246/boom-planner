@@ -1,6 +1,6 @@
 use boom_core::atmosphere::{standard, standard_height};
 use boom_core::{Buffer, Column, Level, Profile, FT};
-use boom_data::grid::{field, stamp, Hour, Terrain, CELLS, COLS, FIELDS, LEVELS, NORTH, ROWS, STEP, WEST};
+use boom_data::grid::{field, stamp, Hour, Terrain, Upper, CELLS, COLS, FIELDS, LEVELS, NORTH, ROWS, STEP, WEST, HIGH, HIGH_CELLS, HIGH_FIELDS};
 use boom_data::planner::Planner;
 use serde_json::{json, Value};
 
@@ -420,4 +420,78 @@ fn impossible_aircraft_are_refused_in_plain_words() {
         let f = fly(&mut p, json!([DEN, JFK]), 45e3, c);
         assert!(f["error"].is_string(), "{k} gave {f}");
     }
+}
+
+/// Air above the lower file with a west wind of `jet` m/s centred on 50 km.
+fn upper(jet: f64) -> Upper {
+    let mut data = Vec::new();
+    for _ in 0..2 {
+        // Warm near 48 km and cold above, with heights from the balance of
+        // pressure and weight, starting where the lower file ends.
+        let (mut z, mut from) = (standard_height(7_000.0), 70.0f64);
+        for &p in &HIGH {
+            let t = |z: f64| if z < 48_000.0 { 216.65 + (z - 18_000.0).max(0.0) * 0.0018 } else { 270.65 - (z - 48_000.0) * 0.0025 };
+            for _ in 0..100 {
+                z += 29.27 * t(z) * (from / p).ln() / 100.0;
+            }
+            from = p;
+            for v in [z, t(z), 40.0 + jet * (-((z - 50_000.0) / 8_000.0).powi(2)).exp(), 0.0] {
+                data.extend(vec![v as f32; HIGH_CELLS]);
+            }
+        }
+    }
+    assert_eq!(data.len(), 2 * HIGH_FIELDS * HIGH_CELLS);
+    Upper { first: T0, every: 21_600, data }
+}
+
+#[test]
+fn the_upper_air_joins_the_lower() {
+    let u = Upper::decode(&upper(60.0).encode().unwrap()).unwrap();
+    assert!(Upper::decode(&[0; 100]).is_err());
+    let p = hour(3, 0.0).tall(&u, 40.0, -100.0).unwrap();
+    let l = p.levels();
+    assert!(l.last().unwrap().z > 60_000.0 && l.windows(2).all(|w| w[1].z > w[0].z && w[1].p < w[0].p));
+    let top = l.iter().map(|l| l.east).fold(0.0, f64::max);
+    assert!((90.0..100.5).contains(&top), "{top}");
+    // Past the edges of the file the nearest air is used.
+    let edge = hour(3, 0.0).tall(&u, 58.0, -140.0).unwrap();
+    assert!((edge.levels().last().unwrap().t - l.last().unwrap().t).abs() < 1e-6);
+}
+
+#[test]
+fn what_lands_beyond_the_ordinary_boom() {
+    let mut p = planner(6);
+    let path = ask(&mut p, json!({ "op": "path", "stops": [DEN, JFK] }));
+    assert!(path["points"].is_array());
+    let q = |heading: f64, mach: f64| json!({ "op": "beyond", "i": 10, "hour": 2, "heading": heading, "mach": mach, "alt_ft": 45000, "signal_m": 91.4 });
+    // It asks for the hour, then the upper air.
+    let mut late = q(90.0, 1.3);
+    late["hour"] = json!(9);
+    assert_eq!(ask(&mut p, late)["need"], 9);
+    assert_eq!(ask(&mut p, q(90.0, 1.3))["need"], "upper");
+    // Without that file the rumble can still be asked for alone.
+    let mut low = q(270.0, 1.01);
+    low["low"] = json!(true);
+    let low = ask(&mut p, low);
+    assert!(low["rumble"]["psf"].is_number() && low["secondary"].is_null(), "{low}");
+    p.add_upper(&upper(60.0).encode().unwrap()).unwrap();
+    // A strong wind aloft carries sound back down ahead of it, not behind.
+    let east = ask(&mut p, q(90.0, 1.6));
+    assert!(east["rumble"].is_null(), "the boom itself lands");
+    let direct = &east["secondary"][0];
+    assert_eq!(direct["kind"], "direct");
+    assert!(direct["near_km"].as_f64().unwrap() > 100.0 && direct["peak_m"].as_f64().unwrap() > 30_000.0, "{direct}");
+    for at in direct["points"].as_array().unwrap() {
+        assert!(at[1].as_f64().unwrap() > path["points"][10][1].as_f64().unwrap(), "{at}");
+    }
+    let west = ask(&mut p, q(270.0, 1.6));
+    assert_eq!(west["secondary"].as_array().unwrap().len(), 0, "{west}");
+    // At the quiet limit there is one buffer of room, and slower is quieter.
+    let limit = ask(&mut p, json!({ "op": "spot", "i": 10, "hour": 2, "heading": 270, "alt_ft": 45000, "signal_m": 91.4 }))["limit"]["buffered"].as_f64().unwrap();
+    let (at, under) = (ask(&mut p, q(270.0, limit)), ask(&mut p, q(270.0, limit - 0.02)));
+    assert!((at["rumble"]["buffers"].as_f64().unwrap() - 1.0).abs() < 0.01, "{at}");
+    assert!(under["rumble"]["psf"].as_f64().unwrap() < at["rumble"]["psf"].as_f64().unwrap());
+    assert_eq!(at["secondary"].as_array().unwrap().len(), 0, "even air sends nothing back from a boom that never lands");
+    assert!(ask(&mut p, q(90.0, 0.95))["error"].is_string());
+    p.call(&json!({ "op": "forecast", "first": T0, "count": 12 }).to_string());
 }

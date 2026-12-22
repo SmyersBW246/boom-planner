@@ -108,7 +108,7 @@ svg .halo { paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoi
 #sky-labels span { position: absolute; left: 0; top: 0; font-size: .8rem; white-space: nowrap; text-shadow: 0 1px 3px rgb(5 14 45 / .75); }
 .sky figcaption { position: relative; margin-top: auto; background: var(--night); padding: .9rem clamp(1rem, 2.5vw, 2rem) 1rem; display: grid; grid-template-columns: 1.2fr 1fr; gap: 1rem 2rem; align-items: center; }
 .says { min-height: 6.6em; }
-#boom-say { margin-top: .4rem; font-size: .9rem; color: #c4d2f0; }
+#boom-say, #beyond-say { margin-top: .4rem; font-size: .9rem; color: #c4d2f0; }
 .try { --track: #54679b; --thumb: #fff; display: grid; grid-template-columns: 1fr auto; gap: 0 1rem; align-items: center; }
 .try label { color: #c4d2f0; font-size: .9rem; }
 .try input { grid-column: 1 / -1; }

@@ -73,11 +73,14 @@ export function drawLegend(title) {
 }
 
 /** `shortest` is the undisturbed path, drawn dashed when the route bends away from it. */
-export function drawRoute(route, at, stops, shortest, pick) {
+/** `returns` are places where a secondary boom lands. */
+export function drawRoute(route, at, stops, shortest, returns, pick) {
   const xy = route.points.map(p => project(p.lat, p.lon));
   const wide = $('map').clientWidth || W, k = Math.max(1, W / wide * 0.95); // keeps marks readable on small screens
   const dashed = shortest ? `<path d="${line(shortest.map(p => project(p[0], p[1])))}" stroke="#0d1b3e" stroke-width="${2 * k}" stroke-dasharray="${6 * k} ${5 * k}" fill="none"/>` : '';
   let b = `<path class="borders" d="${MAP.borders}"/>${dashed}<path d="${line(xy)}" stroke="#fff" stroke-width="${7 * k}" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="${line(xy)}" stroke="#0d1b3e" stroke-width="${3 * k}" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`;
+  b += (returns ?? []).map(([lat, lon]) => project(lat, lon)).filter(([x, y]) => x > 0 && x < W && y > 0 && y < H)
+    .map(([x, y]) => `<circle class="return" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${3.2 * k}" fill="#d63f17" stroke="#fff" stroke-width="${k}"/>`).join('');
   for (const s of stops) {
     const [x, y] = project(s.lat, s.lon), side = x > W * 0.86 ? 'end' : x < W * 0.14 ? 'start' : 'middle';
     b += `<circle cx="${x}" cy="${y}" r="${5 * k}" fill="#fff" stroke="#0d1b3e" stroke-width="${2.5 * k}"/>`;

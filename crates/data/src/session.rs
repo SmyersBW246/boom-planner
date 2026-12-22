@@ -26,9 +26,9 @@ pub(crate) struct Point {
 }
 
 /// The aircraft behind every pressure shown: Concorde, partway through its fuel.
-const CRAFT: Aircraft = Aircraft { length: 61.7, weight: 1.4e6 };
+pub(crate) const CRAFT: Aircraft = Aircraft { length: 61.7, weight: 1.4e6 };
 /// One pound per square foot, Pa.
-const PSF: f64 = 47.880_26;
+pub(crate) const PSF: f64 = 47.880_26;
 
 pub(crate) type Res<T> = Result<T, String>;
 

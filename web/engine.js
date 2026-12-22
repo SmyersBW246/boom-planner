@@ -41,15 +41,16 @@ export class Engine {
     return list.reduce((n, k) => n + (this.hours.has(k) ? 0 : this.manifest.hours[k].bytes), 0);
   }
 
+  /** An hour by its number, or 'upper' for the air from 20 to 65 km. */
   load(k) {
-    const h = this.manifest.hours[k];
-    if (!h) return Promise.reject(new Error('The forecast does not reach that hour'));
+    const high = k === 'upper', h = high ? this.manifest.upper : this.manifest.hours[k];
+    if (!h) return Promise.reject(new Error(high ? 'This forecast has no upper air' : 'The forecast does not reach that hour'));
     if (!this.hours.has(k)) {
       const got = source.hour(h.file).then(b => {
-        this.here.add(1, b);
-        this.worker.postMessage({ hour: b });
+        this.here.add(high ? 2 : 1, b);
+        this.worker.postMessage(high ? { upper: b } : { hour: b });
         this.loaded += h.bytes;
-        this.onload(k);
+        if (!high) this.onload(k);
       });
       got.catch(() => this.hours.delete(k)); // so the next question tries again
       this.hours.set(k, got);
