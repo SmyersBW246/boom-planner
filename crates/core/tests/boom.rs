@@ -150,6 +150,23 @@ fn landing_places() {
     }
 }
 
+/// The landing places reach as far as `reach` says, on both sides alike in still air,
+/// and a boom made while speeding up can land farther ahead than one made at cruise.
+#[test]
+fn footprint_covers_the_reach() {
+    let craft = Aircraft { length: 62.0, weight: 1.4e6 };
+    let path = Path::new(&calm(0.0), 0.0, 13_000.0);
+    for m in [1.2, 1.7] {
+        let all = path.footprint(90.0, m, craft, 5.27, 5.0);
+        let far = all.iter().map(|p| p.0.hypot(p.1)).fold(0.0, f64::max);
+        let edge = |s: f64| all.iter().map(|p| p.1 * s).fold(0.0, f64::max);
+        assert!((far / path.reach(90.0, m, craft, 5.27) - 1.0).abs() < 0.03, "Mach {m}: {far}");
+        assert!(edge(1.0) > 10_000.0 && (edge(1.0) / edge(-1.0) - 1.0).abs() < 0.01);
+    }
+    let ahead = |m: f64| path.footprint(90.0, m, craft, 5.27, 5.0).iter().map(|p| p.0).fold(0.0, f64::max);
+    assert!(ahead(1.2) > ahead(1.7));
+}
+
 /// The strip ends where the boom drops to the floor. A ray that skims the
 /// ground can run on far past there with almost no pressure.
 #[test]

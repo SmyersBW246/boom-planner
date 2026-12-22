@@ -17,18 +17,23 @@
 
 <h2 id="sea">Open sea and land</h2>
 <p>The planner treats each point of a route as open sea or as land. Over open sea it plans the aircraft's own top speed and lets the boom land on the water. Near land it goes back to the quiet limit.</p>
+<p>There is no fixed distance from the coast. The planner works out where the boom lands and keeps that at least 30 km (16 nautical miles) from land.</p>
 <ul>
-<li>Open sea starts 200 km from the nearest coast. In a check of one world forecast, 99% of the booms of 0.11 lb/ft² or more landed within 114 to 159 km of the aircraft at Mach 1.1 and above. At Mach 1.03 to 1.05 they reached 180 to 208 km, and the farthest of all landed 350 km away.</li>
-<li>Because a few can go farther than 200 km, the planner also follows the booms of each flight you plan and gives the smallest gap it found between where they end and the nearest land. If one reaches land, it says so. This covers booms of 0.11 lb/ft² or more, checked every 40 km. Weaker ones can go farther.</li>
-<li>The aircraft slows down before it comes within 200 km of the coast, and speeds up only after it is that far out. The distance is checked at points up to 80 km apart, so between two points it can be as close as about 160 km.</li>
-<li>Secondary booms land much farther away, often hundreds of miles. They are checked at up to 8 places on the full speed parts, and the page says when one reaches land.</li>
+<li>Every 5 km along the route it follows the boom ahead of the aircraft and to both sides, for that height, weather and direction. It does this at each speed the aircraft passes through, so speeding up and slowing down count too. Flight at full speed is allowed only where all of those booms land clear of the coast.</li>
+<li>The 30 km is there for two reasons. The planner's map of land has points up to 28 km apart, so a coast can be up to about 20 km closer than it says. The forecast can also be wrong. We compared a day-old forecast with a fresh one at sea all over the world, and the boom came less than 17 km closer to land than planned in 95% of cases and less than 30 km closer in 98%.</li>
+<li>Concorde typically kept <a href="https://elib.dlr.de/215589/">about 30 nautical miles (50 km)</a> from shore while supersonic. German researchers at DLR plan routes with a much smaller gap between the boom and the coast, <a href="https://elib.dlr.de/205747/">for example 5 km</a>. On one New York to London departure in December 2026, this planner's Overture came within 26 nautical miles of land while making a boom, and its Concorde within 34. Other hours change that by several miles.</li>
+<li>How far a boom goes depends mostly on speed and weather. In a check of one world forecast, 99% of the booms of 0.11 lb/ft² or more landed within 114 to 159 km of the aircraft at Mach 1.1 and above. At Mach 1.03 to 1.05 they reached 180 to 208 km, and the farthest of all landed 350 km away.</li>
+<li>After planning, the page follows the booms of the finished flight once more and gives the smallest gap it found between them and land. All of this covers booms of 0.11 lb/ft² or more, the limit the FAA proposes. Weaker ones can go farther.</li>
+<li>Speeding up can also focus a boom, which makes it louder in a narrow strip. It does not make it land farther away than the planner looks, and no pressure is given for it.</li>
+<li>Secondary booms go up first and come down much farther away, often hundreds of miles. They are shown as information and do not set the distance from the coast. People in New England and southwest Britain did hear Concorde's, and the airlines <a href="https://elib.dlr.de/215589/">moved some routes out to sea and slowed down earlier</a> because of them. The FAA proposal counts secondary booms above 0.11 lb/ft² as well as the first boom, so under that rule a flight planned here might still have to slow down farther out.</li>
+<li>The colors on the map are worked out for one direction and points a degree apart, so near a coast they are approximate. The flight itself uses the finer check.</li>
 <li>The coast comes from a map with details down to a few kilometers, and it misses some very small islands and atolls. Ships are not considered.</li>
 </ul>
 <p>The setting called “Over land” has three choices.</p>
 <ul>
 <li>“Fly at the quiet limit” is supersonic over land only where the weather should keep the boom off the ground.</li>
-<li>“Stay below Mach 1” keeps the aircraft below the speed of sound within 200 km of land, with the same checking distance.</li>
-<li>“Full speed where nobody lives” also lets booms land on empty land. A place counts as empty when it is at least 200 km from any square of about 11 km with 10 or more people per square kilometer. That is about 11% of the world's land outside Antarctica, mostly deserts and the far north, and almost none of the lower 48 states. Small villages can be missed, and people do live in and travel through these places.</li>
+<li>“Stay below Mach 1” keeps the aircraft below the speed of sound everywhere except over open sea.</li>
+<li>“Full speed where nobody lives” also lets booms land on empty land. It starts switched off. The booms have to stay at least 30 km from any square of about 11 km with 10 or more people per square kilometer, which leaves mostly deserts and the far north. Small villages can be missed, and people do live in and travel through these places.</li>
 </ul>
 
 <h2 id="world">The world forecast</h2>

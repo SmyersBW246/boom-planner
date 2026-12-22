@@ -6,18 +6,18 @@
 //! sets the spare power, which shrinks with height. That power either lifts
 //! the aircraft or speeds it up. It is an estimate, not a performance model.
 use boom_core::atmosphere::{standard, standard_height};
-use boom_core::boom::Path;
 use boom_core::route::{along, wind_triangle};
 use boom_core::{sound_speed, Limit, FT, KT};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
+use crate::coast::{room, FAR, MARGIN};
 use crate::fuel::{Moment, Plane};
-use crate::session::{limit_json, num, open_at, planned, settings, Res, Session, Settings, CRAFT, PSF};
+use crate::session::{limit_json, num, planned, settings, Res, Session, Settings};
 
 /// Seconds between steps.
 const DT: f64 = 5.0;
-const G: f64 = 9.806_65;
+pub(crate) const G: f64 = 9.806_65;
 /// Highest airspeed below 10,000 ft (14 CFR 91.117), and the airspeed assumed above it.
 const LOW: f64 = 250.0 * KT;
 const HIGH: f64 = 300.0 * KT;
@@ -25,7 +25,7 @@ const TEN: f64 = 10_000.0 * FT;
 /// Descent of 1,000 ft for every 3 nautical miles, as a slope.
 const SLOPE: f64 = 1000.0 * FT / (3.0 * 1852.0);
 /// Slowing down, m/s², about one knot a second.
-const BRAKE: f64 = 0.5;
+pub(crate) const BRAKE: f64 = 0.5;
 /// Climb rate left at the ceiling, m/s (500 ft/min).
 const SPARE: f64 = 500.0 * FT / 60.0;
 /// The aircraft only goes supersonic when it can stay so for this far, m.
@@ -77,7 +77,7 @@ impl Craft {
         })
     }
     /// Spare climb rate at a pressure altitude, m/s.
-    fn power(&self, h: f64) -> f64 {
+    pub(crate) fn power(&self, h: f64) -> f64 {
         let f = (h / self.ceiling).clamp(0.0, 1.0);
         self.climb.max(SPARE) * (1.0 - f) + SPARE * f
     }
@@ -97,14 +97,29 @@ fn cas_of(mach: f64, h: f64) -> f64 {
     sound_speed(sea.t) * (5.0 * ((q + 1.0).powf(2.0 / 7.0) - 1.0)).sqrt()
 }
 
-struct Air { a: f64, wind: (f64, f64), track: f64 }
+pub(crate) struct Air { pub(crate) a: f64, pub(crate) wind: (f64, f64), pub(crate) track: f64 }
 
-/// The limit at the cruise altitude over each route point, worked out when needed.
-struct Limits<'a> { s: &'a Session, set: &'a Settings, depart: f64, known: HashMap<(usize, usize), (Limit, f64)> }
+/// The limit at the cruise altitude over each route point, worked out when needed,
+/// and the stretches of the route (m) where booms are allowed.
+pub(crate) struct Limits<'a> {
+    s: &'a Session,
+    pub(crate) set: &'a Settings,
+    depart: f64,
+    known: HashMap<(usize, usize), (Limit, f64)>,
+    runs: Vec<(f64, f64)>,
+}
 
-impl Limits<'_> {
-    fn open(&self, i: usize) -> bool { open_at(self.set, self.s.points[i].clear) }
-    fn hour(&self, t: f64) -> usize { (self.depart + t / 3600.0).round() as usize }
+impl<'a> Limits<'a> {
+    fn new(s: &'a Session, set: &'a Settings, depart: f64) -> Self {
+        Self { s, set, depart, known: HashMap::new(), runs: Vec::new() }
+    }
+    fn open(&self, i: usize) -> bool {
+        let x = self.s.points[i].along;
+        self.runs.iter().any(|r| r.0 <= x && x <= r.1)
+    }
+    /// The first place from x on where booms are not allowed.
+    fn shut(&self, x: f64) -> f64 { self.runs.iter().find(|r| r.0 <= x && x < r.1).map_or(x, |r| r.1) }
+    pub(crate) fn hour(&self, t: f64) -> usize { (self.depart + t / 3600.0).round() as usize }
     fn at(&mut self, i: usize, t: f64) -> Res<(Limit, f64)> {
         let key = (i, self.hour(t));
         if let Some(l) = self.known.get(&key) { return Ok(*l); }
@@ -113,9 +128,8 @@ impl Limits<'_> {
         self.known.insert(key, (l, c.ground));
         Ok((l, c.ground))
     }
-    /// The fastest speed planned at a route point, 0 where there is none.
-    fn planned(&mut self, i: usize, t: f64) -> Res<f64> {
-        if self.open(i) { return Ok(self.set.top); }
+    /// The fastest quiet speed at a route point, 0 where there is none.
+    pub(crate) fn quiet(&mut self, i: usize, t: f64) -> Res<f64> {
         Ok(planned(&self.at(i, t)?.0, self.set.care(self.hour(t))).unwrap_or(0.0))
     }
 }
@@ -127,9 +141,16 @@ fn plan(plane: &Plane, steps: &[Step]) -> Value {
 
 struct Step { t: f64, x: f64, h: f64, mach: f64, cas: f64, gs: f64, phase: usize }
 
+/// The value at x in a list of (x, value) in order.
+fn read(list: &[(f64, f64)], x: f64) -> f64 {
+    let i = list.partition_point(|p| p.0 <= x).clamp(1, list.len() - 1);
+    let (a, b) = (list[i - 1], list[i]);
+    a.1 + (b.1 - a.1) * ((x - a.0) / (b.0 - a.0).max(1e-9)).clamp(0.0, 1.0)
+}
+
 impl Session {
     /// Speed of sound, wind and course at a place between two route points.
-    fn air(&self, x: f64, h: f64, hour: usize) -> Res<Air> {
+    pub(crate) fn air(&self, x: f64, h: f64, hour: usize) -> Res<Air> {
         let n = self.points.len();
         let i = self.points.partition_point(|p| p.along <= x).clamp(1, n - 1) - 1;
         let (p, q) = (&self.points[i], &self.points[i + 1]);
@@ -152,6 +173,26 @@ impl Session {
     fn field_height(&self, i: usize, hour: usize, known: Option<f64>) -> Res<f64> {
         let prof = self.points[i].hours.get(hour).ok_or("the forecast does not reach this time")?.as_ref().map_err(Clone::clone)?;
         Ok(standard_height(prof.at(prof.base()).p) + known.map_or(0.0, |k| k - prof.base()))
+    }
+
+    /// `march`, having first found where booms are allowed. That depends on the weather
+    /// at the time, so it is worked out again once the times are known.
+    fn go(&self, c: &Craft, cruise: f64, fields: [Option<f64>; 2], lim: &mut Limits) -> Res<Vec<Step>> {
+        lim.runs.clear();
+        if c.top <= 1.0 || lim.set.open.is_none() { return self.march(c, cruise, fields, lim); }
+        let mut guess = vec![(0.0, 0.0)];
+        for w in self.points.windows(2) {
+            let fast = lim.set.open.is_some_and(|k| w[0].clear[k].min(w[1].clear[k]) > 100_000.0);
+            let v = 295.0 * if fast { c.top } else { c.subsonic };
+            guess.push((w[1].along, guess[guess.len() - 1].1 + (w[1].along - w[0].along) / v));
+        }
+        lim.runs = self.stretches(c, cruise, lim, &|x| read(&guess, x))?;
+        let steps = self.march(c, cruise, fields, lim)?;
+        let times: Vec<_> = steps.iter().map(|s| (s.x, s.t)).collect();
+        let runs = self.stretches(c, cruise, lim, &|x| read(&times, x))?;
+        if runs == lim.runs { return Ok(steps); }
+        lim.runs = runs;
+        self.march(c, cruise, fields, lim)
     }
 
     fn march(&self, c: &Craft, cruise: f64, fields: [Option<f64>; 2], lim: &mut Limits) -> Res<Vec<Step>> {
@@ -210,20 +251,25 @@ impl Session {
                 let slow = c.subsonic * sound;
                 let bleed = |vi: f64, d: f64| (vi * vi + 2.0 * BRAKE * d.max(0.0) * v / gs).sqrt();
                 // Between two points the lower limit counts, so a point's limit starts at the point before.
-                let mut want = f64::INFINITY;
+                let mut want = c.top * sound;
                 let mut quiet = c.top > 1.0;
                 // Slowing down from Mach 2 takes longer than the stretch worth speeding up for.
                 let stop = (v * v - slow * slow).max(0.0) / (2.0 * BRAKE) * gs / v + 2.0 * gs * DT;
                 let look = if fast { stop.max(WORTH) } else { WORTH };
                 let from = self.points.partition_point(|p| p.along <= x).clamp(1, n - 1) - 1;
                 for i in from..n {
-                    let start = self.points[i.saturating_sub(1).max(from)].along - x;
-                    if !quiet || start > look { break; }
+                    let first = self.points[i.saturating_sub(1).max(from)].along;
+                    if !quiet || first - x > look { break; }
+                    // Where booms are allowed, the quiet limit does not count.
+                    let shut = lim.shut(first.max(x));
+                    if shut > self.points[(i + 1).min(n - 1)].along { continue; }
+                    let start = if shut > first { shut } else { first } - x;
+                    if start > look { continue; }
                     // The forecast hour can change on the way, so the lower limit of a few minutes either side counts.
                     let due = t + (self.points[i].along - x).max(0.0) / gs;
                     let mut m = c.top;
                     for at in [due - 120.0, due + 120.0] {
-                        m = m.min(lim.planned(i, at.max(t))?);
+                        m = m.min(lim.quiet(i, at.max(t))?);
                     }
                     if m > 1.0 { want = want.min(bleed(m * sound, start - gs * DT)); }
                     else if !fast || start <= 0.0 { quiet = false; }
@@ -269,8 +315,8 @@ impl Session {
         (set.top, set.subsonic) = (craft.top, craft.subsonic);
         if set.altitude > craft.ceiling + 1.0 { return Err("this aircraft cannot fly that high".into()); }
         let fields = [0, 1].map(|k| q["fields_ft"][k].as_f64().map(|f| f * FT));
-        let mut lim = Limits { s: self, set: &set, depart: num(q, "hour")?.max(0.0), known: HashMap::new() };
-        let steps = self.march(&craft, set.altitude, fields, &mut lim)?;
+        let mut lim = Limits::new(self, &set, num(q, "hour")?.max(0.0));
+        let steps = self.go(&craft, set.altitude, fields, &mut lim)?;
         let ok = match &q["craft"]["fuel"] {
             Value::Null => true,
             f => { let p = plan(&Plane::read(f)?, &steps); p["holds"] == true && p["enough"] == true }
@@ -278,29 +324,33 @@ impl Session {
         Ok((steps[steps.len() - 1].t / 60.0, ok))
     }
 
-    /// Follows the booms made on the way to the ground and compares how far they
-    /// go with how far the land is: the least room left, and how much of the
-    /// flight has none, km. Booms in every direction count, wherever the land is.
+    /// Follows the booms made on the way to the ground: how far from the aircraft they
+    /// go, how close to land they come, how much of the flight sends one onto land, and
+    /// how close to land the aircraft is when it makes one, km.
     fn coast(&self, steps: &[Step], lim: &Limits, kind: usize) -> Res<Value> {
-        let (mut least, mut over, mut farthest, mut next) = (f64::INFINITY, 0.0, 0.0_f64, f64::NEG_INFINITY);
+        let Some(away) = &self.away[kind] else { return Ok(Value::Null) };
+        let (mut least, mut nearest) = (f64::INFINITY, f64::INFINITY);
+        let (mut over, mut farthest, mut next) = (0.0, 0.0_f64, f64::NEG_INFINITY);
         for s in steps.iter().filter(|s| s.mach > 1.0) {
             if s.x < next { continue; }
-            next = s.x + LOOK;
             let i = self.points.partition_point(|p| p.along <= s.x).clamp(1, self.points.len() - 1) - 1;
             let (p, q) = (&self.points[i], &self.points[i + 1]);
-            // Moving some distance cannot bring the land closer by more than that.
-            let land = (p.clear[kind] - (s.x - p.along)).max(q.clear[kind] - (q.along - s.x));
-            let near = if s.x - p.along < q.along - s.x { p } else { q };
-            let prof = near.hours[lim.hour(s.t)].as_ref().map_err(Clone::clone)?;
-            let l = prof.at(s.h);
-            let heading = wind_triangle(p.course[0], s.mach * sound_speed(l.t), (l.east, l.north)).map_or(p.course[0], |w| w.0);
-            let far = Path::with_step(prof, near.ground.max(prof.base()), s.h, 50.0).reach(heading, s.mach, CRAFT, HEARD * PSF);
-            if far <= 0.0 { continue; }
-            farthest = farthest.max(far);
-            least = least.min(land - far);
-            if land < far { over += LOOK; }
+            let f = ((s.x - p.along) / (q.along - p.along)).clamp(0.0, 1.0);
+            let pos = along(p.pos, q.pos, f);
+            let land = away.from(pos.0, pos.1);
+            let gap = if land > FAR { LOOK } else { LOOK / 8.0 };
+            next = s.x + gap;
+            let hour = lim.hour(s.t);
+            let lands = self.lands(i, f > 0.5, hour, s.h, s.mach)?;
+            let Some(clear) = room(away, pos, self.air(s.x, s.h, hour)?.track, &lands) else { continue };
+            farthest = lands.iter().map(|l| l.0.hypot(l.1)).fold(farthest, f64::max);
+            least = least.min(clear);
+            nearest = nearest.min(land);
+            if clear <= 0.0 { over += gap; }
         }
-        Ok(json!({ "boom_km": farthest / 1000.0, "room_km": least.is_finite().then_some(least / 1000.0), "over_km": over / 1000.0 }))
+        let km = |v: f64| v.is_finite().then_some(v / 1000.0);
+        Ok(json!({ "boom_km": farthest / 1000.0, "room_km": km(least), "from_km": km(nearest), "over_km": over / 1000.0,
+            "margin_km": MARGIN / 1000.0 }))
     }
 
     /// The whole flight, takeoff to landing, and an ordinary airliner's on the shortest path.
@@ -315,11 +365,11 @@ impl Session {
         // Airport heights, when known. The forecast's ground is the highest point nearby.
         let fields = [0, 1].map(|k| q["fields_ft"][k].as_f64().map(|f| f * FT));
         let depart = num(q, "hour")?.max(0.0);
-        let mut lim = Limits { s: self, set: &set, depart, known: HashMap::new() };
-        let steps = self.march(&craft, set.altitude, fields, &mut lim)?;
+        let mut lim = Limits::new(self, &set, depart);
+        let steps = self.go(&craft, set.altitude, fields, &mut lim)?;
         // Others fly the shortest path, so a bend cannot make this flight look better than it is.
         let direct = self.direct.as_deref().unwrap_or(self);
-        let mut short = Limits { s: direct, set: &set, depart, known: HashMap::new() };
+        let mut short = Limits::new(direct, &set, depart);
         let fuel = match &q["craft"]["fuel"] {
             Value::Null => Value::Null,
             f => {
@@ -336,7 +386,7 @@ impl Session {
         let shortest = match self.direct {
             None => Value::Null,
             Some(_) => {
-                let steps = direct.march(&craft, set.altitude, fields, &mut short)?;
+                let steps = direct.go(&craft, set.altitude, fields, &mut short)?;
                 let fuel = match &q["craft"]["fuel"] { Value::Null => Value::Null, f => plan(&Plane::read(f)?, &steps) };
                 json!({ "km": direct.length() / 1000.0, "minutes": steps[steps.len() - 1].t / 60.0,
                     "holds": fuel["holds"], "enough": fuel["enough"], "used_kg": fuel["used_kg"] })

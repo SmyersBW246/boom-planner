@@ -8,7 +8,7 @@ On the evening of December 21, 2026, a jet at 45,000 ft going from Denver to New
 
 Air is colder at cruise altitude than near the ground, and sound travels faster in warm air. A boom heading down speeds up as the air warms, bends, and turns back up before it lands if the jet is slow enough. The limit is set by the fastest layer of air below the jet, counting wind along the flight path. The method comes from two NASA reports from the 1970s, listed in [SOURCES.md](SOURCES.md), and the page keeps a safety distance between the turning height and the ground.
 
-Most supersonic flight happens over the ocean, so the site plans the whole world. More than 200 km from land it flies at full speed and lets the boom land on the water. Nearer land it slows to the quiet limit, or below Mach 1 if you choose that. The United States and Canada ban supersonic civil flight over land today.
+Most supersonic flight happens over the ocean, so the site plans the whole world. Over the sea it flies at full speed wherever the boom lands on the water at least 30 km from any coast, worked out for each flight. Nearer land it slows to the quiet limit, or below Mach 1 if you choose that. The United States and Canada ban supersonic civil flight over land today.
 
 ## What I found
 

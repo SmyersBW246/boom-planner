@@ -10,7 +10,7 @@ export const BANDS = [
   [1.1, '#4a89df'], [1.15, '#2a67c2'], [1.2, '#174b9f'], [1.3, '#0a2a78'],
 ];
 export const OPEN = '#bfe7d3';
-const KEEP = 200; // km a full-speed flight stays from land, as in the physics
+const MARGIN = 30, FAR = 430; // km: water kept between a boom and land, and where nothing needs checking, as in the physics
 const hex = c => parseInt(c.slice(1), 16);
 const rgb = BANDS.map(([, c]) => hex(c)), openRgb = hex(OPEN), WAIT = hex('#e4e9f2');
 
@@ -34,6 +34,13 @@ let far = {}, view = null, kind = 'sea', field = null;
 let where = null; // latitude, longitude and distance of every pixel, or NaN off the globe
 export const start = files => { far = files; };
 const clear = (lat, lon) => away(kind === 'empty' ? far.people : far.land, lat, lon);
+
+/** Whether the first boom at full speed stays clear of land here. The grid is coarse, so this is approximate near a coast. */
+function full(lat, lon, land) {
+  if (land < MARGIN) return false;
+  if (land >= FAR) return true;
+  return !!field?.room && (blend(field, field.room, lat, lon) ?? 0) >= MARGIN;
+}
 
 /** Moves the map to a route. Colours come later, from drawField. */
 export function look(points, open) {
@@ -73,7 +80,10 @@ function pixels() {
 }
 
 /** The limit at a place, from the four grid points around it that are not open sea. Null when all are. */
-export function sample(f, lat, lon) {
+// A place without any supersonic answer counts as just below Mach 1.
+export const sample = (f, lat, lon) => blend(f, f.mach, lat, lon, 0.99, -1);
+/** A value at a place from the four grid points around it. `none` stands in for a missing one, and `skip` is left out. */
+function blend(f, list, lat, lon, none = 0, skip = null) {
   const r = (f.north - lat) / f.step, i = Math.max(0, Math.min(f.rows - 2, Math.floor(r)));
   const round = Math.round(360 / f.step), whole = f.cols >= round;
   let q = (lon - f.west) / f.step;
@@ -83,9 +93,8 @@ export function sample(f, lat, lon) {
   const a = r - i, b = q - j, next = whole ? (j + 1) % round : j + 1;
   let sum = 0, weight = 0;
   for (const [m, w] of [[i * f.cols + j, (1 - a) * (1 - b)], [i * f.cols + next, (1 - a) * b], [(i + 1) * f.cols + j, a * (1 - b)], [(i + 1) * f.cols + next, a * b]]) {
-    if (f.mach[m] === -1) continue;
-    // A place without any supersonic answer counts as just below Mach 1.
-    sum += w * (f.mach[m] ?? 0.99);
+    if (skip !== null && list[m] === skip) continue;
+    sum += w * (list[m] ?? none);
     weight += w;
   }
   return weight > 1e-6 ? sum / weight : null;
@@ -101,7 +110,7 @@ function paint() {
   const colours = rgb.map(bgr), open = bgr(openRgb), wait = bgr(WAIT);
   for (let i = 0, k = 0; i < out.length; i++, k += 3) {
     if (at[k] !== at[k]) continue;
-    if (at[k + 2] >= KEEP) { out[i] = open; continue; }
+    if (full(at[k], at[k + 1], at[k + 2])) { out[i] = open; continue; }
     if (!field) { out[i] = wait; continue; }
     const m = sample(field, at[k], at[k + 1]);
     out[i] = m == null ? open : colours[band(m)];
@@ -168,8 +177,8 @@ export function drawRoute(route, at, stops, shortest, returns, pick) {
     const place = unproject(x, y);
     if (!place) return null;
     const land = away(far.land, ...place), off = land < 2 ? 'Land' : `Sea, ${land > 505 ? 'more than 270' : int(land / 1.852)} nautical miles from land`;
-    const m = field && clear(...place) < KEEP ? sample(field, ...place) : null;
-    const words = clear(...place) >= KEEP ? `Full speed. ${kind === 'empty' ? 'Booms land far from people' : 'Booms land on open sea'}` : !field ? '' : m == null ? 'Close to where full speed starts' : m >= 1 ? `Planned limit about Mach ${down(m)}` : 'Stay below Mach 1';
+    const fast = full(...place, clear(...place)), m = field && !fast ? sample(field, ...place) : null;
+    const words = fast ? `Full speed. ${kind === 'empty' ? 'Booms land far from people' : 'Booms land on open sea'}` : !field ? '' : m == null ? 'Close to where full speed starts' : m >= 1 ? `Planned limit about Mach ${down(m)}` : 'Stay below Mach 1';
     return { say: `${position(...place)}\n${off}${words && '\n' + words}`, mark: '' };
   });
   svg.querySelectorAll('[data-size]').forEach(n => { n.style.fontSize = `${14 * k}px`; });

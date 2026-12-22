@@ -4,13 +4,17 @@
 //! The page hands over forecast hours as it downloads them (`add_hour`), then
 //! asks questions as JSON. A question that needs an hour not yet loaded is
 //! answered with {"need": hour}.
+use boom_core::boom::Path;
 use boom_core::route::{course, distance, EARTH_R};
-use boom_core::{Buffer, Column, Profile};
+use boom_core::{sound_speed, Buffer, Column, Profile};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use crate::grid::{self, Away, Frames, Grid, Hour, Terrain, Upper, US};
-use crate::session::{num, open_at, planned, pair, path, settings, Point, Res, Session};
+use crate::coast::{room, FAR, MARGIN};
+use crate::flight::HEARD;
+use crate::session::{num, planned, pair, path, settings, Point, Res, Session, CRAFT, PSF};
 
 /// Longest distance between points on a route, m.
 const SPACING: f64 = 80_000.0;
@@ -21,7 +25,7 @@ pub struct Planner {
     pub(crate) terrain: Option<Terrain>,
     /// How far places are from land, and from land where people live. Until
     /// they are loaded, everywhere counts as land.
-    away: [Option<Away>; 2],
+    away: [Option<Arc<Away>>; 2],
     /// The air above 20 km, downloaded only when a question needs it.
     pub(crate) upper: Option<Upper>,
     /// Weather files loaded, by whole hours after the forecast's first one.
@@ -48,7 +52,7 @@ impl Planner {
 
     /// Distances from land, or with `people` from land where people live.
     pub fn add_away(&mut self, b: &[u8], people: bool) -> Res<()> {
-        self.away[people as usize] = Some(Away::decode(b)?);
+        self.away[people as usize] = Some(Arc::new(Away::decode(b)?));
         Ok(())
     }
 
@@ -223,12 +227,13 @@ impl Planner {
             points.push(Point { pos, along, course, ground: highest(terrain, pos, half), clear: self.clear(pos), hours });
         }
         let times = (0..self.count).map(|k| grid::stamp(self.first + 3600 * k as i64)).collect();
-        Ok(Session { points, times, direct: None })
+        Ok(Session { points, times, direct: None, away: self.away.clone() })
     }
 
     /// The limit at every grid point for one altitude and direction of flight.
     /// Rows run from north to south; null where the forecast cannot answer and
-    /// -1 where booms are allowed, so nothing limits the speed.
+    /// -1 far out where booms are allowed, so nothing limits the speed. `room` is how
+    /// far from land, km, the booms made there at top speed would stay.
     fn field(&self, q: &Value) -> Res<Value> {
         let s = settings(q)?;
         let (hour, heading) = (num(q, "hour")? as usize, num(q, "heading")?);
@@ -241,12 +246,31 @@ impl Planner {
             Some([a, b, km]) => Some((a.as_f64().ok_or("bad place")?, b.as_f64().ok_or("bad place")?, km.as_f64().ok_or("bad distance")? * 1000.0)),
             _ => return Err("the part of the map needs a place and a distance".into()),
         };
+        // The aircraft's top speed, and how far places are from land.
+        let top = q["top_mach"].as_f64().filter(|m| (1.0..=3.0).contains(m));
+        let sea = s.open.and_then(|k| Some((k, top?, self.away[k].as_deref()?)));
+        let clear = |pos: (f64, f64)| -> Option<f64> {
+            let (k, top, away) = sea?;
+            let land = self.clear(pos)[k];
+            if !(MARGIN..=FAR).contains(&land) { return Some(land); }
+            let p = h.profile(pos.0, pos.1).ok()?;
+            let z = p.cruise_height(s.altitude).ok()?;
+            let l = p.at(z);
+            let track = wind_track(heading, top * sound_speed(l.t), (l.east, l.north));
+            let lands = Path::with_step(&p, p.base(), z, 200.0).footprint(heading, top, CRAFT, HEARD * PSF, 12.0);
+            Some(room(away, pos, track, &lands).map_or(land, |r| r.min(land)))
+        };
+        let mut rooms = Vec::new();
         let mut out = Vec::with_capacity(g.cells());
         for r in 0..g.rows {
             for c in 0..g.cols {
                 let pos = g.place(r, c);
-                if near.is_some_and(|(a, b, d)| distance((a, b), pos) > d) { out.push(None); continue; }
-                if open_at(&s, self.clear(pos)) { out.push(Some(-1.0)); continue; }
+                if near.is_some_and(|(a, b, d)| distance((a, b), pos) > d) { out.push(None); rooms.push(None); continue; }
+                let far = clear(pos).map(|r| r / 1000.0);
+                rooms.push(far.map(f64::round));
+                // Near land the quiet limit is still wanted, for the places between here and the coast.
+                let land = sea.map_or(0.0, |(k, ..)| self.clear(pos)[k]);
+                if land >= 200_000.0 && far.is_some_and(|r| r * 1000.0 >= MARGIN) { out.push(Some(-1.0)); continue; }
                 if s.slow { out.push(None); continue; }
                 let one = || -> Option<f64> {
                     let p = h.profile(pos.0, pos.1).ok()?;
@@ -258,7 +282,8 @@ impl Planner {
             }
         }
         Ok(json!({ "rows": g.rows, "cols": g.cols, "north": g.north, "west": g.west,
-            "step": g.step, "time": grid::stamp(h.valid()), "mach": out }))
+            "step": g.step, "time": grid::stamp(h.valid()), "mach": out,
+            "room": sea.map(|_| rooms), "margin_km": MARGIN / 1000.0 }))
     }
 
     /// Flight time for one departure at several altitudes.
@@ -300,6 +325,12 @@ fn needs(r: Res<Value>) -> Res<Value> {
         }
         r => r,
     }
+}
+
+/// The direction moved over the ground, degrees, with the nose on a heading.
+fn wind_track(heading: f64, tas: f64, wind: (f64, f64)) -> f64 {
+    let (s, c) = heading.to_radians().sin_cos();
+    (tas * s + wind.0).atan2(tas * c + wind.1).to_degrees()
 }
 
 /// Highest ground within a box reaching `half` metres each way. Raising the

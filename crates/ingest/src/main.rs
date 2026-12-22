@@ -534,8 +534,8 @@ fn compare_world() -> Res<()> {
 
 /// `boom-ingest check-reach DIR`: how far from the aircraft its boom can land
 /// over the sea, in a downloaded world forecast. Only booms of 0.11 lb/ft² or
-/// more count, the limit the FAA proposed in 2026. It sets how far from land the
-/// planner keeps fast flight.
+/// more count, the limit the FAA proposed in 2026. It shows how far out the
+/// planner has to check.
 fn reach(dir: &str) -> Res<()> {
     let dir = Path::new(dir);
     let manifest: Value = serde_json::from_slice(&std::fs::read(dir.join("manifest.json")).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
@@ -585,6 +585,63 @@ fn reach(dir: &str) -> Res<()> {
     }
     let out = json!({ "run": manifest["run"], "rows": out });
     std::fs::write("results/reach-check.json", format!("{out:#}\n")).map_err(|e| e.to_string())
+}
+
+/// `boom-ingest check-margin`: how far a day-old forecast is wrong about where
+/// booms land over the sea. Both forecasts are for the same moments, one made 24
+/// hours before the other. A straight coast is imagined on five sides of the
+/// aircraft, and the boom nearest to it is compared, over every speed from Mach
+/// 1.02 to 1.7. Positive means the boom comes closer to land than planned.
+fn margin() -> Res<()> {
+    let new = newest(18)?;
+    let old = new - 24 * 3600;
+    let land = std::fs::read("web/data/land.bin").map_err(|e| e.to_string())?;
+    let craft = boom_core::boom::Aircraft { length: 61.7, weight: 1.4e6 };
+    let places: Vec<(f64, f64)> = (-75..=80).step_by(5).flat_map(|a| (-180..180).step_by(5).map(move |o| (a as f64, o as f64)))
+        .filter(|p| land[((90.0 - p.0) * 4.0) as usize * 1440 + ((p.1 + 180.0) * 4.0) as usize] > 0).collect();
+    let near = |p: &Profile, ground: f64, ft: f64, heading: f64| -> Option<[f64; 5]> {
+        let path = boom_core::boom::Path::with_step(p, ground, p.cruise_height(ft * FT).ok()?, 100.0);
+        let all: Vec<(f64, f64)> = [1.02, 1.05, 1.1, 1.15, 1.2, 1.3, 1.5, 1.7].iter()
+            .flat_map(|&m| path.footprint(heading, m, craft, 0.11 * 47.88, 5.0)).collect();
+        (!all.is_empty()).then(|| [-90.0f64, -45.0, 0.0, 45.0, 90.0].map(|b| {
+            let (s, c) = b.to_radians().sin_cos();
+            all.iter().map(|&(ahead, side)| ahead * c + side * s).fold(f64::MIN, f64::max) / 1000.0
+        }))
+    };
+    let (all, lost) = (Mutex::new(vec![Vec::new(); 2]), AtomicUsize::new(0));
+    for f in [6, 18] {
+        let get = |run: i64, f: i64| read(s3_fields(run, f, "1p00", Part::Low)?, &WORLD, run, run + f * 3600);
+        let (a, b) = (get(old, f + 24)?, get(new, f)?);
+        let (a, b) = (Frames::one(&a), Frames::one(&b));
+        let next = AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..2 * WORKERS {
+                s.spawn(|| while let Some(&(lat, lon)) = places.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let (Ok(p), Ok(q)) = (a.profile(lat, lon), b.profile(lat, lon)) else { continue };
+                    let ground = p.base().max(q.base());
+                    for (i, ft) in [38_000.0, 50_000.0].into_iter().enumerate() {
+                        for heading in [0.0, 90.0, 180.0, 270.0] {
+                            match (near(&p, ground, ft, heading), near(&q, ground, ft, heading)) {
+                                (Some(x), Some(y)) => all.lock().unwrap()[i].extend((0..5).map(|k| y[k] - x[k])),
+                                _ => { lost.fetch_add(1, Ordering::Relaxed); }
+                            }
+                        }
+                    }
+                });
+            }
+        });
+    }
+    let mut rows = Vec::new();
+    for (ft, d) in [38_000, 50_000].into_iter().zip(all.into_inner().map_err(|e| e.to_string())?.iter_mut()) {
+        d.sort_by(f64::total_cmp);
+        let at = |s: f64| d[((d.len() - 1) as f64 * s) as usize];
+        let past = |km: f64| d.iter().filter(|x| **x > km).count() as f64 / d.len() as f64;
+        rows.push(json!({ "alt_ft": ft, "n": d.len(), "p50_km": at(0.5), "p90_km": at(0.9), "p95_km": at(0.95), "p99_km": at(0.99), "max_km": at(1.0),
+            "share_over_10_km": past(10.0), "share_over_20_km": past(20.0), "share_over_30_km": past(30.0), "share_over_50_km": past(50.0) }));
+    }
+    let out = json!({ "run": stamp(new), "earlier_run": stamp(old), "unanswered": lost.into_inner(), "rows": rows });
+    println!("{out:#}");
+    std::fs::write("results/margin-check.json", format!("{out:#}\n")).map_err(|e| e.to_string())
 }
 
 /// `boom-ingest check`: how far the site's half-degree grid is from the full
@@ -640,6 +697,7 @@ fn main() -> ExitCode {
         Some("ask") => ask(&args[1..]),
         Some("check") => compare(),
         Some("check-world") => compare_world(),
+        Some("check-margin") => margin(),
         Some("check-reach") => args.get(1).ok_or("usage: boom-ingest check-reach DIR".to_string()).and_then(|d| reach(d)),
         Some("bends") => match &args[1..] { [dir, out] => bends::bends(dir, out), _ => Err("usage: boom-ingest bends DIR OUT.json".into()) },
         Some("past") => args.get(1).ok_or("usage: boom-ingest past DIR".to_string()).and_then(|d| past(d)),

@@ -160,3 +160,15 @@ A separate AI reviewer read the `global` branch against `main`. It found no seri
 My own checks before it found that a Mach 2 aircraft slowed too late before the coast, that the replay tool read world hours wrongly, and that the publish workflow still fetched the US forecast. All three are fixed.
 
 The review did not cover the engine tests, the page in a browser, the DLR papers or the README figures.
+
+## Distance from the coast, 2026-12-22
+
+My own check of the change from a fixed 200 km to the boom's real reach plus 30 km. No separate reviewer has read it.
+
+- All Rust tests and `npm test` pass, with a new test that the footprint covers the reach.
+- 46 flights, 23 routes in two aircraft, on the saved forecast. No boom of 0.11 psf or more landed on land. The least gap was 32.5 km, and the aircraft came within 43 to 111 km of land while making a boom.
+- The 30 km was tested by comparing a forecast with one made 24 hours later, 126,400 times over sea (`results/margin-check.json`). The boom landed less than 17 km closer to land than planned in 95% and less than 30 km closer in 98%. In the worst case it was 202 km closer, so the margin does not cover every day.
+- Both are forecasts from the same model. No measured boom at sea was used.
+- Concorde's 30 nautical miles comes from page 3 of the DLR paper at https://elib.dlr.de/215589/ and the 5 km example from https://elib.dlr.de/205747/.
+- Times on the same forecast, new against old: New York to London 245 and 253 minutes in Overture, 238 and 247 in Concorde. Los Angeles to Tokyo 344 and 354. London to Singapore 570 and 583.
+- The page was checked in a browser at desktop and phone widths with no errors.

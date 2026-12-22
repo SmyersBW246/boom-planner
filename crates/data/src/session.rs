@@ -4,7 +4,9 @@ use boom_core::boom::{Aircraft, Path};
 use boom_core::route::{along, course, distance, wind_triangle};
 use boom_core::{rays, sound_speed, Buffer, Column, Limit, Profile, FT, KT};
 use serde_json::{json, Value};
+use std::sync::Arc;
 
+use crate::grid::Away;
 use crate::openmeteo;
 
 pub struct Session {
@@ -12,6 +14,8 @@ pub struct Session {
     pub(crate) times: Vec<String>,
     /// The shortest path, when this one bends. An airliner is flown on that.
     pub(crate) direct: Option<Box<Session>>,
+    /// Maps of the distance from land, and from land where people live.
+    pub(crate) away: [Option<Arc<Away>>; 2],
 }
 
 pub(crate) struct Point {
@@ -59,23 +63,11 @@ pub(crate) struct Settings {
     /// part for each hour since the forecast was made, and that age in hours
     /// at the first hour held.
     allowance: [f64; 3],
-    /// Where booms are allowed: nowhere, far enough from land (0), or far
-    /// enough from land where people live (1).
+    /// Where booms are allowed: nowhere, or where they land clear of land (0)
+    /// or of land where people live (1).
     pub(crate) open: Option<usize>,
     /// Stay below Mach 1 wherever booms are not allowed, even where a quiet speed exists.
     pub(crate) slow: bool,
-}
-
-/// How far from the coast (m) a route point must be before booms are allowed.
-/// Points are up to 80 km apart, so between two such points the aircraft is
-/// always at least 160 km out. In the forecast looked at, 99% of booms strong
-/// enough to matter landed within about that far, at Mach 1.1 and above
-/// (results/reach-check.json). `flight` then checks each flight's own booms.
-pub(crate) const KEEP: f64 = 200_000.0;
-
-/// Whether booms are allowed at a place, from its distances to land.
-pub(crate) fn open_at(s: &Settings, clear: [f64; 2]) -> bool {
-    s.open.is_some_and(|k| clear[k] >= KEEP)
 }
 
 impl Settings {
@@ -153,7 +145,7 @@ impl Session {
             let ground = terrain.get(i).into_iter().flatten().fold(p.elevation, |m, &h| m.max(h));
             points.push(Point { pos, along, course, ground, clear: [0.0; 2], hours: p.hours });
         }
-        Ok(Self { points, times, direct: None })
+        Ok(Self { points, times, direct: None, away: [None, None] })
     }
 
     /// Answers a question given as JSON.

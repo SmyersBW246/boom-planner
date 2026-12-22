@@ -12,7 +12,7 @@ use std::collections::HashMap;
 
 use crate::flight::Craft;
 use crate::planner::{Planner, MISSING};
-use crate::session::{num, open_at, planned, settings, Res, Settings};
+use crate::session::{num, planned, settings, Res, Settings};
 
 /// Distance between stages along the path, and between places across it, m.
 const STAGE: f64 = 100_000.0;
@@ -33,7 +33,7 @@ const GAIN: f64 = 1.0;
 type Pos = (f64, f64);
 
 /// The place a distance (m) from another along a bearing (degrees).
-fn toward(p: Pos, bearing: f64, d: f64) -> Pos {
+pub(crate) fn toward(p: Pos, bearing: f64, d: f64) -> Pos {
     let (lat, lon, b, r) = (p.0.to_radians(), p.1.to_radians(), bearing.to_radians(), d / EARTH_R);
     let to = (lat.sin() * r.cos() + lat.cos() * r.sin() * b.cos()).asin();
     let east = (b.sin() * r.sin() * lat.cos()).atan2(r.cos() - lat.sin() * to.sin());
@@ -49,6 +49,10 @@ fn beside(a: Pos, b: Pos, f: f64, side: f64) -> Pos {
 }
 /// Degrees from one course to another, to the right positive.
 fn bend(from: f64, to: f64) -> f64 { (to - from + 540.0).rem_euclid(360.0) - 180.0 }
+
+/// Distance from land (m) at which the rough search takes full speed to be allowed.
+/// The real flight, which follows the booms, then decides.
+const OPEN: f64 = 100_000.0;
 
 struct Node { open: bool, col: Column, sound: f64, wind: (f64, f64) }
 
@@ -77,7 +81,7 @@ impl Field<'_> {
         let cruise = prof.cruise_height(self.set.altitude).ok()?;
         let l = prof.at(cruise);
         let col = Column::with_step(prof, ground.max(prof.base()), cruise, self.set.step).ok()?;
-        Some(Node { open: open_at(self.set, self.planner.clear(pos)), col, sound: sound_speed(l.t), wind: (l.east, l.north) })
+        Some(Node { open: self.set.open.is_some_and(|k| self.planner.clear(pos)[k] >= OPEN), col, sound: sound_speed(l.t), wind: (l.east, l.north) })
     }
     /// Seconds from one place to the next, and whether that is above Mach 1.
     fn time(&self, a: (usize, i32, usize), b: (usize, i32, usize), track: f64, d: f64) -> Option<(f64, bool)> {

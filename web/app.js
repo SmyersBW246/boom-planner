@@ -283,7 +283,7 @@ async function look() {
   const hour = Math.min(engine.times.length - 1, Math.round(middle.hour));
   $('map').classList.add('busy');
   try {
-    const f = await engine.slow({ op: 'field', hour, heading, alt_ft: alt, signal_m: metres(), allowance: allowance(), step_m: STEP, near: map.near(), ...LANDS[shown.land] }, () => mine === looks);
+    const f = await engine.slow({ op: 'field', hour, heading, alt_ft: alt, signal_m: metres(), allowance: allowance(), step_m: STEP, near: map.near(), top_mach: shown.craft.top_mach, ...LANDS[shown.land] }, () => mine === looks);
     if (f) {
       map.drawField(f);
       map.drawLegend(`Planned Mach limit flying ${compass(heading)} at ${int(alt)} ft, ${utc(engine.times[hour])}`);
@@ -307,7 +307,7 @@ function boomWords() {
   const c = route.coast, open = part(p => p.open && p.flown > 1), empty = shown.land === 'empty';
   $('coast-say').textContent = open < 1 || !c.boom_km ? ''
     : `Over ${empty ? 'open sea and empty land' : 'open sea'} it flies as fast as the aircraft can, and the boom lands ${empty ? 'where almost nobody lives' : 'on the water'}. ` + (c.over_km > 0 ? `For ${miles(c.over_km)} nautical miles of the flight a boom could reach ${empty ? 'people' : 'land'}, so this plan needs a change of route or altitude.`
-      : `Booms of 0.11 lb/ft² or more, the limit the FAA proposes, land up to ${miles(c.boom_km)} nautical miles from the aircraft. Where the page checked, about every 20 miles, they stop at least ${miles(Math.floor(c.room_km))} nautical miles short of ${empty ? 'the nearest town or village on our population map' : 'the nearest land'}. Weaker ones can go farther.`);
+      : `Booms of 0.11 lb/ft² or more, the limit the FAA proposes, land up to ${miles(c.boom_km)} nautical miles from the aircraft. Where the page checked, every few miles near the coast, they stay at least ${miles(Math.floor(c.room_km))} nautical miles from ${empty ? 'the nearest town or village on our population map' : 'the nearest land'}. The aircraft itself comes within ${miles(c.from_km)} nautical miles while making one. ${empty ? '' : 'Concorde typically kept about 30. '}Weaker booms can go farther.`);
   const land = part(p => overLand(p) && p.flown > 1);
   $('law').textContent = land < 1 ? '' : `This plan is supersonic over land for ${miles(land)} nautical miles. The United States and Canada do not allow civil aircraft to do that today without special permission, even without a boom on the ground, and many other countries have similar bans. To see the flight without it, set “Over land” to “Stay below Mach 1”.`;
 }
@@ -410,7 +410,7 @@ async function newPoint() {
   const calm = l.buffered > 1 ? `At the quiet limit it could fly ${fine(l.buffered)} here without a boom landing, if the forecast is right.` : 'No supersonic speed would be quiet here in this weather.';
   if (p.open) {
     $('point-limit').textContent = `Full speed is allowed here, up to ${fine(p.planned)}`;
-    $('point-wind').textContent = shown.land === 'empty' ? 'Our population map shows almost nobody within 108 nautical miles, so a boom may land here in this plan.' : `The nearest land is ${landWords(p.land_km)} away, so the boom lands on the water.`;
+    $('point-wind').textContent = shown.land === 'empty' ? 'Our population map shows almost nobody where the boom lands, so it is allowed here in this plan.' : `The nearest land is ${landWords(p.land_km)} away, and the boom lands on the water before it gets there.`;
     $('point-care').textContent = calm;
   } else if (p.planned == null && shown.land === 'slow') {
     $('point-limit').textContent = 'The plan stays below the speed of sound here';
@@ -523,7 +523,7 @@ async function shoreCheck(sea, alive) {
       if (ashore.length) { hit++; top = Math.max(top, ...ashore.map(x => x.psf)); }
     }
     const who = empty ? 'places where people live' : 'land';
-    out.textContent = `Fainter secondary booms can come back down hundreds of miles away. At the ${n > 1 ? `${n} places` : 'one place'} checked on the full speed parts, ${hit ? `${hit === 1 ? 'one sends a secondary boom' : `${hit} send secondary booms`} to ${who}, at roughly ${top < 0.01 ? 'under 0.01' : top.toFixed(2)} lb/ft² at the strongest. The FAA proposes to allow 0.11` : `no secondary boom reaches ${who}`}.`;
+    out.textContent = `Fainter secondary booms can come back down hundreds of miles away. At the ${n > 1 ? `${n} places` : 'one place'} checked on the full speed parts, ${hit ? `${hit === 1 ? 'one sends a secondary boom' : `${hit} send secondary booms`} to ${who}, at roughly ${top < 0.01 ? 'under 0.01' : top.toFixed(2)} lb/ft² at the strongest. The FAA proposes to allow 0.11` : `no secondary boom reaches ${who}`}. They do not change this plan. The FAA proposal counts them as well as the first boom${hit && top > 0.11 ? ', so under that rule this flight might have to slow down farther out' : ''}.`;
   } catch (e) { if (alive()) out.textContent = `Secondary booms could not be checked. ${e.message}.`; }
 }
 

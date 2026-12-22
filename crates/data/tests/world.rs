@@ -118,10 +118,10 @@ fn booms_stay_off_the_coast() {
     assert!(quiet["coast"].is_null() && v(&sea["minutes"]) < v(&quiet["minutes"]) - 20.0);
     for r in sea["points"].as_array().unwrap() {
         let open = r["open"] == true;
-        assert_eq!(open, v(&r["land_km"]) >= 200.0, "{r}");
+        assert!(if open { v(&r["land_km"]) >= 30.0 } else { v(&r["land_km"]) < 200.0 }, "{r}");
         if !open && v(&r["flown"]) > 1.0 { assert!(v(&r["flown"]) <= v(&r["planned"]) + 1e-3, "{r}"); }
     }
-    assert!(v(&sea["coast"]["boom_km"]) > 20.0 && v(&sea["coast"]["room_km"]) > 0.0 && v(&sea["coast"]["over_km"]) == 0.0, "{}", sea["coast"]);
+    assert!(v(&sea["coast"]["boom_km"]) > 20.0 && v(&sea["coast"]["room_km"]) >= 29.0 && v(&sea["coast"]["from_km"]) < 150.0 && v(&sea["coast"]["over_km"]) == 0.0, "{}", sea["coast"]);
 }
 
 /// The two choices use their own distances.

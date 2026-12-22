@@ -30,7 +30,8 @@
 | Typeface | B612, https://github.com/polarsys/b612 | Used through Fontsource |
 | Secondary boom pressures measured in 1979, a worked ray, focus width | Rickley and Pierce, FAA-AEE-80-22 (1980), https://archive.org/details/DTIC_ADA088160 | Opened, text and figures A-6 and A-7 read |
 | Rumble pressures under 30 F-18 passes, and earlier fighter ranges | Cliatt, Hill and Haering, https://ntrs.nasa.gov/citations/20160007348 | Opened, tables 2 and 3 read |
-| Secondary booms by season and direction | Liebhardt, DLR, https://elib.dlr.de/215589/ | Opened |
+| Secondary booms by season and direction, Concorde's usual 30 nautical miles from shore and its later route changes | Liebhardt, Supersonic Flight Routing in Consideration of Secondary Sonic Booms, DLR, https://elib.dlr.de/215589/ | Read |
+| A 5 km gap between the boom and the coast in route planning | Liebhardt, Ehlers and Shah, Methodology for Automated Supersonic Flight Path Routing and Optimization, DLR, https://elib.dlr.de/205747/ | Read |
 | Usual pressure of secondary and thermospheric booms | Rogers and Maglieri, Concorde Booms and the Mysterious East Coast Noises, Acoustics Today (2015), https://acousticstoday.org/wp-content/uploads/2015/06/Concorde-Booms-and-the-Mysterious-East-Coast-Noises-Peter-H-Rogers-and-Domenic-J.-Maglieri.pdf | Opened |
 | No secondary boom in a PCBoom study at Mach 1.18 | ASCENT Project 57, 2023 annual report, https://s3.wp.wsu.edu/uploads/sites/2479/2024/05/ASCENT-Project-057-2023-Annual-Report.pdf | Opened |
 | US ban on civil supersonic flight over land, and the offshore rule | 14 CFR 91.817, https://www.law.cornell.edu/cfr/text/14/91.817 | Read |

@@ -408,6 +408,42 @@ impl Path {
         most
     }
 
+    /// Where booms of at least `floor` Pa land: metres ahead and to the right of
+    /// the aircraft's path over the ground, from the left edge to the right.
+    /// `gap` is the spacing between rays, degrees; the edges are found more
+    /// closely. Rays that cross count, as in `reach`.
+    pub fn footprint(&self, heading: f64, mach: f64, craft: Aircraft, floor: f64, gap: f64) -> Vec<(f64, f64)> {
+        let size = craft.length.powf(0.75);
+        let at = |phi: f64| {
+            let place = self.lands(heading, mach, phi)?;
+            let source = craft.shape_factor(mach, self.p0, phi)? * size;
+            match self.ray(heading, mach, phi, source) {
+                Ground::Misses => None,
+                Ground::Hits(b) if b.pressure < floor => None,
+                _ => Some(place),
+            }
+        };
+        let n = (89.0 / gap).ceil();
+        let mut out = Vec::new();
+        let mut last: Option<(f64, bool)> = None;
+        for i in -(n as i32)..=n as i32 {
+            let phi = 89.0 * i as f64 / n;
+            let here = at(phi);
+            if let Some((before, _)) = last.filter(|l| l.1 != here.is_some()) {
+                let (mut lands, mut misses) = if here.is_some() { (phi, before) } else { (before, phi) };
+                let mut edge = None;
+                for _ in 0..10 {
+                    let mid = 0.5 * (lands + misses);
+                    match at(mid) { Some(p) => { edge = Some(p); lands = mid; } None => misses = mid }
+                }
+                out.extend(edge);
+            }
+            out.extend(here);
+            last = Some((phi, here.is_some()));
+        }
+        out
+    }
+
     /// Strongest boom on the ground and the strip it covers, for an aircraft
     /// shaped like Concorde. None when nothing lands. The strip ends where the
     /// boom drops below `floor` Pa, for the reason given at `reach`.

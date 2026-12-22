@@ -49,3 +49,6 @@
 | 2026-12-22 | Over land the default stays the quiet limit. "Stay below Mach 1" and "Full speed where nobody lives" are choices, and the last starts switched off | The US and Canada ban supersonic civil flight over land, so the page says so beside the choice |
 | 2026-12-22 | The forecast allowance grew by 0.0012 Mach | It covers the coarser world grid |
 | 2026-12-22 | The planner looks ahead by the distance it needs to slow down | It looked 200 km ahead, and Concorde needs about 290 km, so it was still at Mach 1.106 where open sea ended |
+| 2026-12-22 | Full speed starts where the flight's own booms land 30 km or more from the coast. This replaces the fixed 200 km | Brewster said 200 km was too cautious and asked for a modest margin. 200 km was my own round number. Concorde typically kept about 55 km (30 nautical miles) between the aircraft and shore |
+| 2026-12-22 | "Full speed where nobody lives" stays switched off at the start | Brewster agreed |
+| 2026-12-22 | Secondary booms are information and do not set the distance | They can land hundreds of kilometres away. The FAA proposal counts them above 0.11 psf, and the page says so |
