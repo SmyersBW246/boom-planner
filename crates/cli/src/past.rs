@@ -63,7 +63,6 @@ fn quarter(day: i64) -> usize {
 
 /// Every balloon that matches a downloaded forecast.
 fn cases(dir: &str, files: &[String]) -> Res<Vec<Case>> {
-    let t = std::time::Instant::now();
     let places: Vec<usize> = (0..STATIONS.len()).collect();
     // Only balloons at the hours downloaded are read, by the date in their header.
     let mut hours: Vec<String> = Vec::new();
@@ -88,7 +87,6 @@ fn cases(dir: &str, files: &[String]) -> Res<Vec<Case>> {
             .filter_map(|s| Some((day_number(s.year, s.month, s.day) * DAY + s.hour as i64 * 3600, s.profile.ok()?))).collect()).collect();
         Ok(vec![(station, pos, by_alt)])
     })?;
-    eprintln!("balloons {:?}", t.elapsed());
     spread(files, |path| {
         let h = open(path)?;
         let mut out = Vec::new();
@@ -227,40 +225,62 @@ fn all_hold(room: &[f64], l: &[Vec<f64>], local: &[f64], draws: usize, dice: &mu
 }
 
 const SIGNAL: f64 = 91.4;
+/// Distance over which misses stop being alike, m. Chosen from the station
+/// pairs and the stations-at-once check in the output.
+const REACH: f64 = 200e3;
+
+fn round(x: f64, digits: i32) -> f64 {
+    let k = 10f64.powi(digits);
+    (x * k).round() / k
+}
+
+/// The failures per 1,000 km that best turn supersonic distance into the
+/// chance that a whole flight holds, exp(-rate * km / 1000).
+fn rate(flights: &[(f64, f64)]) -> f64 {
+    let off = |r: f64| flights.iter().map(|(km, p)| (p - (-r * km / 1000.0).exp()).powi(2)).sum::<f64>();
+    let (mut a, mut b) = (0.0, 2.0);
+    for _ in 0..60 {
+        let (x, y) = (a + (b - a) / 3.0, b - (b - a) / 3.0);
+        if off(x) < off(y) { b = y } else { a = x }
+    }
+    0.5 * (a + b)
+}
 
 /// `boom past DIR OUT.json`
 pub fn past(dir: &str, out: &str) -> Res<()> {
     let mut files: Vec<String> = std::fs::read_dir(format!("{dir}/noaa")).map_err(|e| e.to_string())?
         .filter_map(|e| Some(e.ok()?.path().to_string_lossy().into_owned())).filter(|p| p.ends_with(".bpg")).collect();
     files.sort();
-    let t = std::time::Instant::now();
-    let all = cases(dir, &files)?;
-    eprintln!("cases {:?}", t.elapsed());
+    let lead = |c: &Case| c.lead.unwrap_or(0);
+    let mut all = cases(dir, &files)?;
+    all.sort_by_key(|c| (c.day, c.hour, lead(c), c.alt_ft as i64, c.heading as i64, c.station));
     let old: Value = serde_json::from_str(&read("results/forecast.json")?).map_err(|e| e.to_string())?;
     let was = (old["margin"]["base"].as_f64().ok_or("no margin")?, old["margin"]["per_hour"].as_f64().ok_or("no margin")?);
+    let care = |l: usize| was.0 + was.1 * l as f64;
     let offered: Vec<&Case> = all.iter().filter(|c| c.forecast > 1.0).collect();
-    let lead = |c: &Case| c.lead.unwrap_or(0);
-    let table = |keep: &dyn Fn(&Case) -> bool, m: (f64, f64)| -> Value {
+    let table = |keep: &dyn Fn(&Case) -> bool| -> Value {
         let g: Vec<&&Case> = offered.iter().filter(|c| keep(c)).collect();
         if g.is_empty() { return Value::Null }
         let mut d: Vec<f64> = g.iter().map(|c| miss(c)).collect();
         d.sort_by(f64::total_cmp);
-        let of = |f: &dyn Fn(&Case) -> bool| g.iter().filter(|c| f(c)).count() as f64 / g.len() as f64;
-        let hold = |c: &Case| c.forecast - m.0 - m.1 * lead(c) as f64;
-        json!({"n": g.len(), "p50": quantile(&d, 0.5), "p95": quantile(&d, 0.95), "p99": quantile(&d, 0.99),
-            "under": of(&|c| hold(c) <= c.balloon), "lands": of(&|c| c.forecast > c.edge), "lands_with_margin": of(&|c| hold(c) > c.edge)})
+        let of = |f: &dyn Fn(&Case) -> bool| round(g.iter().filter(|c| f(c)).count() as f64 / g.len() as f64, 4);
+        let hold = |c: &Case| c.forecast - care(lead(c));
+        json!({"limits": g.len(), "p50": round(quantile(&d, 0.5), 4), "p95": round(quantile(&d, 0.95), 4), "p99": round(quantile(&d, 0.99), 4),
+            "allowance_held": of(&|c| hold(c) <= c.balloon), "lands": of(&|c| c.forecast > c.edge), "lands_with_allowance": of(&|c| hold(c) > c.edge)})
     };
-    let new = margin(&offered.iter().filter(|c| lead(c) > 0).map(|c| (lead(c) as f64, miss(c))).collect::<Vec<_>>());
-    println!("old {was:?} new {new:?} cases {}", offered.len());
-    for q in 0..4 {
-        for l in [0, 12, 24, 36, 48, 72] {
-            println!("q{} +{l:2} h {}", q + 1, table(&|c| quarter(c.day) == q && lead(c) == l, was));
-        }
+    const LEADS: [usize; 6] = [0, 12, 24, 36, 48, 72];
+    let mut seasons = Vec::new();
+    for (q, name) in ["January to March", "April to June", "July to September", "October to December"].iter().enumerate() {
+        let hours: Vec<Value> = LEADS.iter().map(|&l| json!({"hours_ahead": l, "result": table(&|c| quarter(c.day) == q && lead(c) == l)})).collect();
+        seasons.push(json!({"months": name, "all": table(&|c| quarter(c.day) == q && lead(c) > 0), "by_lead": hours,
+            "allowance": round_pair(margin(&offered.iter().filter(|c| quarter(c.day) == q && lead(c) > 0).map(|c| (lead(c) as f64, miss(c))).collect::<Vec<_>>()))}));
     }
+    let years: Vec<Value> = (2022..=2026).map(|y: i32| json!({"year": y, "winter": table(&|c| date(c.day)[..4] == y.to_string() && quarter(c.day) == 0 && lead(c) > 0),
+        "rest": table(&|c| date(c.day)[..4] == y.to_string() && quarter(c.day) > 0 && lead(c) > 0)})).collect();
+    let clock: Vec<Value> = [0, 12].map(|h| json!({"hour_utc": h, "result": table(&|c| c.hour == h && lead(c) > 0)})).into();
 
     // Local misses: the starting weather of a run against the balloon.
-    let start: Vec<&&Case> = offered.iter().filter(|c| lead(c) == 0).collect();
-    let sorted = |f: &dyn Fn(&Case) -> f64| { let mut v: Vec<f64> = start.iter().map(|c| f(c)).collect(); v.sort_by(f64::total_cmp); v };
+    let sorted = |f: &dyn Fn(&Case) -> f64| { let mut v: Vec<f64> = offered.iter().filter(|c| lead(c) == 0).map(|c| f(c)).collect(); v.sort_by(f64::total_cmp); v };
     let (quiet, lands) = (sorted(&|c| miss(c)), sorted(&|c| c.forecast - c.edge));
     let mut pos = Vec::new();
     for (id, ..) in STATIONS { pos.push(coords(&read(&format!("{dir}/USM000{id}-data.txt"))?)?); }
@@ -268,7 +288,7 @@ pub fn past(dir: &str, out: &str) -> Res<()> {
     // How alike misses are at two stations at the same time, by distance apart.
     type Key = (i64, u32, i64, i64, usize);
     let key = |c: &Case| -> Key { (c.day, c.hour, c.alt_ft as i64, c.heading as i64, lead(c)) };
-    let mut groups: HashMap<Key, Vec<&Case>> = HashMap::new();
+    let mut groups: BTreeMap<Key, Vec<&Case>> = BTreeMap::new();
     for c in &offered { groups.entry(key(c)).or_default().push(c); }
     let alike = |l: usize| -> Vec<Value> {
         let edges = [0.0, 300.0, 500.0, 800.0, 1200.0, 2000.0, 4000.0];
@@ -277,8 +297,7 @@ pub fn past(dir: &str, out: &str) -> Res<()> {
         v.sort_by(f64::total_cmp);
         let rank = |c: &Case| v.partition_point(|&m| m <= miss(c)) as f64 / v.len() as f64 - 0.5;
         let mut sums = [[0.0; 4]; 6];
-        for (k, g) in &groups {
-            if k.4 != l { continue }
+        for g in groups.iter().filter(|(k, _)| k.4 == l).map(|(_, g)| g) {
             for (i, a) in g.iter().enumerate() {
                 for b in &g[..i] {
                     let d = distance(pos[a.station], pos[b.station]) / 1000.0;
@@ -288,22 +307,22 @@ pub fn past(dir: &str, out: &str) -> Res<()> {
                 }
             }
         }
-        sums.iter().filter(|s| s[0] > 0.0).map(|s| json!({"km": s[1] / s[0], "pairs": s[0], "alike": s[2] / s[3]})).collect()
+        sums.iter().filter(|s| s[0] > 0.0).map(|s| json!({"km": round(s[1] / s[0], 0), "pairs": s[0], "correlation": round(s[2] / s[3], 3)})).collect()
     };
-    for l in [0, 24, 48, 72] { println!("alike +{l} {}", json!(alike(l))); }
+    let alike: Vec<Value> = [0, 24, 48, 72].iter().map(|&l| json!({"hours_ahead": l, "by_distance": alike(l)})).collect();
 
     // Every station at once, seen and predicted.
     let first: HashMap<(Key, usize), &Case> = offered.iter().filter(|c| lead(c) == 0).map(|c| ((key(c), c.station), *c)).collect();
     let mut dice = Dice(20_261_221);
-    for reach in [0.0, 200e3, 400e3, 800e3] {
+    let mut at_once = Vec::new();
+    for reach in [0.0, 100e3, REACH, 400e3] {
         for l in [24, 48] {
-            for (name, local, land) in [("quiet", &quiet, false), ("lands", &lands, true)] {
+            for (name, local, land) in [("inside the quiet limit", &quiet, false), ("no boom", &lands, true)] {
                 let (mut n, mut seen, mut said, mut size) = (0.0, 0.0, 0.0, 0.0);
-                for (k, g) in &groups {
-                    if k.4 != l { continue }
+                for (k, g) in groups.iter().filter(|(k, _)| k.4 == l) {
                     let g: Vec<(&&Case, &Case)> = g.iter().filter_map(|c| Some((c, *first.get(&((k.0, k.1, k.2, k.3, 0), c.station))?))).collect();
                     if g.len() < 5 { continue }
-                    let a = was.0 + was.1 * l as f64;
+                    let a = care(l);
                     let room: Vec<f64> = g.iter().map(|(c, s)| if c.forecast - a <= 1.0 { 9.0 } else { a - (c.forecast - s.forecast) }).collect();
                     let spots: Vec<_> = g.iter().map(|(c, _)| pos[c.station]).collect();
                     n += 1.0;
@@ -311,33 +330,69 @@ pub fn past(dir: &str, out: &str) -> Res<()> {
                     seen += g.iter().all(|(c, _)| c.forecast - a <= 1.0 || c.forecast - a <= if land { c.edge } else { c.balloon }) as usize as f64;
                     said += all_hold(&room, &mix(&spots, reach), local, 100, &mut dice);
                 }
-                println!("reach {:.0} km +{l} {name}: {n} groups of {:.1}, all held {:.3}, predicted {:.3}", reach / 1000.0, size / n, seen / n, said / n);
+                at_once.push(json!({"reach_km": reach / 1000.0, "hours_ahead": l, "test": name, "groups": n,
+                    "stations": round(size / n, 1), "seen": round(seen / n, 3), "predicted": round(said / n, 3)}));
             }
         }
     }
-    let t = std::time::Instant::now();
-    let legs = legs(dir, &files)?;
-    println!("{} flights in {:?}", legs.len(), t.elapsed());
-    for l in [24, 48] {
-        let a = was.0 + was.1 * l as f64;
-        let g: Vec<&Leg> = legs.iter().filter(|x| x.lead == l && x.forecast.iter().any(|f| f - a > 1.0)).collect();
-        let worst = |x: &Leg| x.forecast.iter().zip(&x.miss).filter(|(f, _)| **f - a > 1.0).map(|(_, m)| *m).fold(-1.0, f64::max);
-        let mut w: Vec<f64> = g.iter().map(|x| worst(x)).collect();
-        w.sort_by(f64::total_cmp);
-        println!("+{l}: {} flights, all within the allowance of later weather {:.3}, worst miss p50 {:.4} p80 {:.4} p95 {:.4}", g.len(),
-            w.iter().filter(|w| **w <= a).count() as f64 / w.len() as f64, quantile(&w, 0.5), quantile(&w, 0.8), quantile(&w, 0.95));
-        for reach in [0.0, 200e3, 400e3, 800e3] {
-            let mixes: Vec<_> = (0..ROUTES.len()).map(|k| mix(&line(k).iter().map(|p| p.0).collect::<Vec<_>>(), reach)).collect();
-            for (name, local) in [("quiet", &quiet), ("lands", &lands)] {
-                let p = spread(&g, |x| {
-                    let room: Vec<f64> = x.forecast.iter().zip(&x.miss).map(|(f, m)| if f - a <= 1.0 { 9.0 } else { a - m }).collect();
-                    let mut dice = Dice((x.run as u64) * 31 + x.route as u64 * 7 + x.alt_ft as u64 + 1);
-                    Ok(vec![all_hold(&room, &mixes[x.route], local, 60, &mut dice)])
-                })?;
-                println!("  reach {:.0} km {name}: whole flight holds {:.3}", reach / 1000.0, p.iter().sum::<f64>() / p.len() as f64);
-            }
+
+    // Whole flights. Hour 0 uses the same routes with only the local miss.
+    let mut legs = legs(dir, &files)?;
+    legs.sort_by_key(|x| (x.run, x.lead, x.route, x.alt_ft as i64));
+    let mixes: Vec<_> = (0..ROUTES.len()).map(|k| mix(&line(k).iter().map(|p| p.0).collect::<Vec<_>>(), REACH)).collect();
+    let mut flights = Vec::new();
+    for l in [0, 24, 48] {
+        for more in [0.0, 0.005, 0.01, 0.015, 0.02, 0.03] {
+            let a = care(l) + more;
+            let g: Vec<&Leg> = legs.iter().filter(|x| x.lead == l.max(24) && x.forecast.iter().any(|f| f - a > 1.0)).collect();
+            let got = |local: &[f64]| spread(&g, |x| {
+                let room: Vec<f64> = x.forecast.iter().zip(&x.miss).map(|(f, m)| if f - a <= 1.0 { 9.0 } else if l == 0 { a } else { a - m }).collect();
+                let mut dice = Dice((x.run as u64) * 31 + x.route as u64 * 7 + x.alt_ft as u64 + 1);
+                let fast = room.iter().filter(|r| **r < 9.0).count() as f64 * SPACING / 1000.0;
+                Ok(vec![(fast, all_hold(&room, &mixes[x.route], local, 100, &mut dice))])
+            });
+            let (boom, inside) = (got(&lands)?, got(&quiet)?);
+            let mean = |v: &[(f64, f64)]| v.iter().map(|x| x.1).sum::<f64>() / v.len() as f64;
+            let r = rate(&boom);
+            let by_km: Vec<Value> = [0.0, 500.0, 1000.0, 2000.0, 3000.0, 5000.0].windows(2).filter_map(|w| {
+                let g: Vec<(f64, f64)> = boom.iter().copied().filter(|x| x.0 > w[0] && x.0 <= w[1]).collect();
+                let said = g.iter().map(|x| (-r * x.0 / 1000.0).exp()).sum::<f64>() / g.len() as f64;
+                (g.len() > 20).then(|| json!({"km_up_to": w[1], "flights": g.len(), "no_boom": round(mean(&g), 3), "rule": round(said, 3)}))
+            }).collect();
+            flights.push(json!({"hours_ahead": l, "allowance": round(a, 4), "extra": more, "flights": g.len(), "supersonic_km": round(boom.iter().map(|x| x.0).sum::<f64>() / g.len() as f64, 0),
+                "no_boom": round(mean(&boom), 3), "inside_quiet_limit": round(mean(&inside), 3), "rate_per_1000_km": round(r, 4), "by_supersonic_km": by_km}));
         }
     }
-    let _ = (out, save as fn(&str, &Value) -> Res<()>);
-    Ok(())
+    save(out, &json!({"files": files.len(), "limits": all.len(), "limits_above_mach_1": offered.len(), "allowance_used": {"base": was.0, "per_hour": was.1},
+        "seasons": seasons, "years": years, "by_hour_of_day": clock, "alike": alike, "stations_at_once": at_once, "reach_km": REACH / 1000.0,
+        "routes": ROUTES.iter().map(|r| r.0).collect::<Vec<_>>(), "flights": flights}))
+}
+
+fn round_pair(m: (f64, f64)) -> Value {
+    json!({"base": round(m.0, 4), "per_hour": round(m.1, 6)})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two places: independent odds multiply, places close together fail together.
+    #[test]
+    fn joint_chance_lies_between_the_two_simple_answers() {
+        let local: Vec<f64> = (0..1000).map(|i| i as f64 / 1000.0).collect();
+        let at = |km: f64, reach: f64| {
+            let l = mix(&[(40.0, -100.0), (40.0 + km / 111.2, -100.0)], reach);
+            all_hold(&[0.9, 0.9], &l, &local, 40_000, &mut Dice(7))
+        };
+        assert!((at(300.0, 0.0) - 0.81).abs() < 0.01);
+        assert!((at(0.1, 1e6) - 0.90).abs() < 0.01);
+        let mid = at(200.0, 200e3);
+        assert!(mid > 0.82 && mid < 0.89, "{mid}");
+    }
+
+    #[test]
+    fn the_rate_is_recovered() {
+        let f: Vec<(f64, f64)> = (1..40).map(|i| (i as f64 * 100.0, (-0.07 * i as f64 / 10.0).exp())).collect();
+        assert!((rate(&f) - 0.07).abs() < 1e-6);
+    }
 }
