@@ -1,0 +1,283 @@
+//! A whole flight from takeoff to landing: climb below the speed of sound,
+//! speed up at the cruise altitude where a quiet limit exists, slow down
+//! before the descent, and land.
+//!
+//! The climb is an energy balance. One number, the climb rate at sea level,
+//! sets the spare power, which shrinks with height. That power either lifts
+//! the aircraft or speeds it up. It is an estimate, not a performance model.
+use boom_core::atmosphere::{standard, standard_height};
+use boom_core::route::{along, wind_triangle};
+use boom_core::{sound_speed, Limit, FT, KT};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+
+use crate::session::{limit_json, num, settings, Res, Session, Settings};
+
+/// Seconds between steps.
+const DT: f64 = 5.0;
+const G: f64 = 9.806_65;
+/// Highest airspeed below 10,000 ft (14 CFR 91.117), and the airspeed assumed above it.
+const LOW: f64 = 250.0 * KT;
+const HIGH: f64 = 300.0 * KT;
+const TEN: f64 = 10_000.0 * FT;
+/// Descent of 1,000 ft for every 3 nautical miles, as a slope.
+const SLOPE: f64 = 1000.0 * FT / (3.0 * 1852.0);
+/// Slowing down, m/s², about one knot a second.
+const BRAKE: f64 = 0.5;
+/// Climb rate left at the ceiling, m/s (500 ft/min).
+const SPARE: f64 = 500.0 * FT / 60.0;
+/// The aircraft only goes supersonic when it can stay so for this far, m.
+const WORTH: f64 = 200_000.0;
+
+pub(crate) const PHASES: [&str; 8] =
+    ["takeoff", "climb", "subsonic", "accelerate", "supersonic", "slow", "descent", "landing"];
+
+struct Craft {
+    /// Fastest Mach number, and the one flown where no quiet supersonic speed exists.
+    top: f64,
+    subsonic: f64,
+    ceiling: f64,
+    takeoff: f64,
+    landing: f64,
+    /// Climb rate at sea level, m/s.
+    climb: f64,
+}
+
+/// The ordinary airliner every flight is compared with, at 37,000 ft.
+const AIRLINER: Craft = Craft {
+    top: 0.85, subsonic: 0.85, ceiling: 43_000.0 * FT,
+    takeoff: 155.0 * KT, landing: 140.0 * KT, climb: 3_000.0 * FT / 60.0,
+};
+const AIRLINER_CRUISE: f64 = 37_000.0 * FT;
+
+impl Craft {
+    fn read(q: &Value) -> Res<Self> {
+        let get = |k: &str, lo: f64, hi: f64| -> Res<f64> {
+            let v = num(q, k)?;
+            if (lo..=hi).contains(&v) { Ok(v) } else { Err(format!("{k} must be between {lo} and {hi}")) }
+        };
+        Ok(Self {
+            top: get("top_mach", 0.5, 3.0)?,
+            subsonic: get("subsonic", 0.5, 0.98)?,
+            ceiling: get("ceiling_ft", 25_000.0, 70_000.0)? * FT,
+            takeoff: get("takeoff_kt", 80.0, 250.0)? * KT,
+            landing: get("landing_kt", 80.0, 250.0)? * KT,
+            climb: get("climb_fpm", 1_000.0, 30_000.0)? * FT / 60.0,
+        })
+    }
+    /// Spare climb rate at a pressure altitude, m/s.
+    fn power(&self, h: f64) -> f64 {
+        let f = (h / self.ceiling).clamp(0.0, 1.0);
+        self.climb.max(SPARE) * (1.0 - f) + SPARE * f
+    }
+}
+
+/// Mach number for a calibrated airspeed (m/s) at a pressure altitude (m).
+pub fn mach_of(cas: f64, h: f64) -> f64 {
+    let sea = standard(0.0);
+    let q = (1.0 + 0.2 * (cas / sound_speed(sea.t)).powi(2)).powf(3.5) - 1.0;
+    (5.0 * ((q * sea.p / standard(h).p + 1.0).powf(2.0 / 7.0) - 1.0)).sqrt()
+}
+
+/// Calibrated airspeed (m/s) for a Mach number at a pressure altitude, below Mach 1.
+fn cas_of(mach: f64, h: f64) -> f64 {
+    let sea = standard(0.0);
+    let q = ((1.0 + 0.2 * mach * mach).powf(3.5) - 1.0) * standard(h).p / sea.p;
+    sound_speed(sea.t) * (5.0 * ((q + 1.0).powf(2.0 / 7.0) - 1.0)).sqrt()
+}
+
+struct Air { a: f64, wind: (f64, f64), track: f64 }
+
+/// The limit at the cruise altitude over each route point, worked out when needed.
+struct Limits<'a> { s: &'a Session, set: &'a Settings, depart: f64, known: HashMap<(usize, usize), (Limit, f64)> }
+
+impl Limits<'_> {
+    fn hour(&self, t: f64) -> usize { (self.depart + t / 3600.0).round() as usize }
+    fn at(&mut self, i: usize, t: f64) -> Res<(Limit, f64)> {
+        let key = (i, self.hour(t));
+        if let Some(l) = self.known.get(&key) { return Ok(*l); }
+        let (prof, c) = self.s.column(i, key.1, self.set.altitude, self.set.step)?;
+        let l = self.s.fly(&c, prof, self.s.points[i].course[0], self.set, None)?.0;
+        self.known.insert(key, (l, c.ground));
+        Ok((l, c.ground))
+    }
+}
+
+struct Step { t: f64, x: f64, h: f64, mach: f64, cas: f64, gs: f64, phase: usize }
+
+impl Session {
+    /// Speed of sound, wind and course at a place between two route points.
+    fn air(&self, x: f64, h: f64, hour: usize) -> Res<Air> {
+        let n = self.points.len();
+        let i = self.points.partition_point(|p| p.along <= x).clamp(1, n - 1) - 1;
+        let (p, q) = (&self.points[i], &self.points[i + 1]);
+        let f = ((x - p.along) / (q.along - p.along)).clamp(0.0, 1.0);
+        let one = |p: &crate::session::Point| -> Res<(f64, f64, f64)> {
+            let prof = p.hours.get(hour).ok_or("the forecast does not reach this time")?.as_ref().map_err(Clone::clone)?;
+            // Near the ground the pressure altitude can fall just below the lowest level.
+            let l = prof.at(prof.cruise_height(h).unwrap_or(prof.base()));
+            Ok((l.t, l.east, l.north))
+        };
+        let (a, b) = (one(p)?, one(q)?);
+        let mix = |a: f64, b: f64| a + (b - a) * f;
+        let turn = (q.course[0] - p.course[0] + 540.0).rem_euclid(360.0) - 180.0;
+        // A bend in the route belongs to the point it happens at.
+        let track = if turn.abs() < 5.0 { p.course[0] + f * turn } else { p.course[0] };
+        Ok(Air { a: sound_speed(mix(a.0, b.0)), wind: (mix(a.1, b.1), mix(a.2, b.2)), track })
+    }
+
+    fn field_height(&self, i: usize, hour: usize) -> Res<f64> {
+        let prof = self.points[i].hours.get(hour).ok_or("the forecast does not reach this time")?.as_ref().map_err(Clone::clone)?;
+        Ok(standard_height(prof.at(prof.base()).p))
+    }
+
+    fn march(&self, c: &Craft, cruise: f64, lim: &mut Limits) -> Res<Vec<Step>> {
+        let n = self.points.len();
+        let total = self.points[n - 1].along;
+        let pace = 0.8 * 340.0; // only to guess the landing hour for the airport's pressure
+        let field = self.field_height(n - 1, lim.hour(total / pace).min(self.times.len() - 1))?;
+        let (mut t, mut x, mut h) = (0.0, 0.0, self.field_height(0, lim.hour(0.0))?);
+        let mut v = mach_of(c.takeoff, h) * self.air(0.0, h, lim.hour(0.0))?.a;
+        let (mut out, mut down, mut fast, mut settled) = (Vec::<Step>::new(), false, false, false);
+        let mut level = false;
+        while x < total {
+            if out.len() > 20_000 { return Err("this flight could not be worked out".into()); }
+            let hour = lim.hour(t);
+            let air = self.air(x, h, hour)?;
+            let gs = wind_triangle(air.track, v, air.wind).ok_or("the wind is too strong to hold this course")?.1;
+            if gs < 30.0 { return Err("the wind is too strong to hold this course".into()); }
+            let left = total - x;
+            let top = left - (h - field).max(0.0) / SLOPE; // distance to the start of the descent
+            down |= top <= 0.0;
+            let mut phase;
+            let (dh, dv);
+            if down {
+                let cas = if h > TEN { HIGH } else { LOW };
+                // Slow from the 10,000 ft limit to landing speed over the last 3,000 ft.
+                let low = ((h - field) / (3_000.0 * FT)).clamp(0.0, 1.0);
+                let ramp = ((h - TEN) / (2_000.0 * FT)).clamp(0.0, 1.0);
+                let cas = if h > TEN { LOW + (cas - LOW) * ramp } else { c.landing + (LOW - c.landing) * low };
+                let want = mach_of(cas, h).min(c.subsonic) * air.a;
+                dv = (want - v).clamp(-1.5 * BRAKE * DT, BRAKE * DT);
+                dh = (field + (left - gs * DT).max(0.0) * SLOPE - h).min(0.0);
+                phase = if h > TEN { 6 } else { 7 };
+            } else if h < cruise && !level {
+                let plan = |h: f64| mach_of(if h < TEN { LOW } else { HIGH }, h).min(c.subsonic) * air.a;
+                let (want, power) = (plan(h), c.power(h));
+                if v < want - 0.5 {
+                    dv = (0.5 * power * G / v * DT).min(want - v);
+                    dh = 0.5 * power * DT;
+                } else {
+                    // Holding an airspeed while climbing also takes power, since the true speed grows.
+                    let grow = if h < TEN && h + 200.0 >= TEN { 0.0 } else { (plan(h + 100.0) - want) / 100.0 };
+                    dh = power * DT / (1.0 + v / G * grow).max(0.5);
+                    dv = plan(h + if h < TEN { dh.min(TEN - h - 0.01).max(0.0) } else { dh }) - v;
+                }
+                phase = if h < TEN { 0 } else { 1 };
+            } else {
+                level = true;
+                h = cruise;
+                let slow = c.subsonic * air.a;
+                let bleed = |vi: f64, d: f64| (vi * vi + 2.0 * BRAKE * d.max(0.0) * v / gs).sqrt();
+                // Between two points the lower limit counts, so a point's limit starts at the point before.
+                let mut want = f64::INFINITY;
+                let mut quiet = c.top > 1.0;
+                let from = self.points.partition_point(|p| p.along <= x).clamp(1, n - 1) - 1;
+                for i in from..n {
+                    let start = self.points[i.saturating_sub(1).max(from)].along - x;
+                    if !quiet || start > WORTH { break; }
+                    let m = lim.at(i, t + (self.points[i].along - x).max(0.0) / gs)?.0.mach_buffered.unwrap_or(0.0).min(c.top);
+                    if m > 1.0 { want = want.min(bleed(m * air.a, start)); }
+                    else if !fast || start <= 0.0 { quiet = false; }
+                    else { want = want.min(bleed(slow, start - gs * DT)); }
+                }
+                if !fast && top < WORTH { quiet = false; }
+                want = if quiet { want.min(bleed(slow, top - gs * DT)) } else { slow };
+                let supersonic = quiet && want > air.a;
+                if supersonic && !fast { fast = true; settled = false; }
+                let change = (want - v).clamp(-BRAKE * DT, c.power(h) * G / v * DT);
+                phase = if supersonic {
+                    if (want - v) <= change + 1e-9 { settled = true; }
+                    if settled { 4 } else { 3 }
+                } else if fast && v > slow + 1.0 { 5 } else { fast = false; 2 };
+                if phase == 4 && v < air.a { phase = 3; }
+                dv = change;
+                dh = 0.0;
+            }
+            out.push(Step { t, x, h, mach: v / air.a, cas: cas_of(v / air.a, h), gs, phase });
+            let end = ((v + 0.5 * dv) / v * gs * DT).max(1.0);
+            let part = (left / end).min(1.0);
+            x += end;
+            t += DT * part;
+            if x < total { h = if down { h + dh } else { (h + dh).min(cruise) }; v += dv; }
+            else { x = total; }
+        }
+        let last = out.last().unwrap();
+        let end = Step { t, x, h: field, phase: 7, ..*last };
+        out.push(end);
+        Ok(out)
+    }
+
+    /// The whole flight, takeoff to landing, and an ordinary airliner's on the same path.
+    pub(crate) fn flight(&self, q: &Value) -> Res<Value> {
+        let craft = Craft::read(&q["craft"])?;
+        let mut set = settings(q)?;
+        set.subsonic = craft.subsonic;
+        set.top = craft.top;
+        if set.altitude > craft.ceiling + 1.0 {
+            return Err("this aircraft cannot fly that high".into());
+        }
+        let depart = num(q, "hour")?.max(0.0);
+        let mut lim = Limits { s: self, set: &set, depart, known: HashMap::new() };
+        let steps = self.march(&craft, set.altitude, &mut lim)?;
+        let base = self.march(&AIRLINER, AIRLINER_CRUISE, &mut lim)?;
+        let total = self.points[self.points.len() - 1].along;
+        let end = steps[steps.len() - 1].t;
+
+        let mut sums = [(0.0, 0.0); PHASES.len()];
+        let (mut quick, mut times) = (0.0, 0);
+        for w in steps.windows(2) {
+            sums[w[0].phase].0 += (w[1].t - w[0].t) / 60.0;
+            sums[w[0].phase].1 += (w[1].x - w[0].x) / 1000.0;
+            if w[0].mach > 1.0 { quick += w[1].x - w[0].x; }
+            if w[0].mach <= 1.0 && w[1].mach > 1.0 { times += 1; }
+        }
+        let phases: Vec<Value> = PHASES.iter().zip(&sums).filter(|(_, s)| s.0 > 0.0)
+            .map(|(p, s)| json!({ "phase": p, "minutes": s.0, "km": s.1 })).collect();
+
+        let mut rows = Vec::new();
+        let mut k = 0;
+        for (i, p) in self.points.iter().enumerate() {
+            while k + 2 < steps.len() && steps[k + 1].x < p.along { k += 1; }
+            let (a, b) = (&steps[k], &steps[k + 1]);
+            let f = ((p.along - a.x) / (b.x - a.x)).clamp(0.0, 1.0);
+            let mix = |a: f64, b: f64| a + (b - a) * f;
+            let t = mix(a.t, b.t);
+            let (l, ground) = lim.at(i, t).map_err(|e| if e.contains("need") { e } else { format!("point {} of {}: {e}", i + 1, self.points.len()) })?;
+            rows.push(json!({
+                "i": i, "lat": p.pos.0, "lon": p.pos.1, "km": p.along / 1000.0, "minutes": t / 60.0,
+                "hour": lim.hour(t), "track": p.course[0], "ground_m": ground, "flown": mix(a.mach, b.mach),
+                "ground_speed_kt": mix(a.gs, b.gs) / KT, "altitude_ft": mix(a.h, b.h) / FT,
+                "phase": PHASES[a.phase], "limit": limit_json(&l),
+            }));
+        }
+        // Enough steps to draw: every phase change, and one every half minute.
+        let mut trace = Vec::new();
+        let mut shown = f64::NEG_INFINITY;
+        for (k, s) in steps.iter().enumerate() {
+            let edge = k == 0 || k + 1 == steps.len() || steps[k - 1].phase != s.phase;
+            if !edge && s.t - shown < 30.0 { continue; }
+            shown = s.t;
+            let i = self.points.partition_point(|p| p.along <= s.x).clamp(1, self.points.len() - 1) - 1;
+            let (a, b) = (&self.points[i], &self.points[i + 1]);
+            let pos = along(a.pos, b.pos, ((s.x - a.along) / (b.along - a.along)).clamp(0.0, 1.0));
+            trace.push(json!([s.t / 60.0, s.x / 1000.0, s.h / FT, s.mach, s.cas / KT, s.gs / KT, s.phase, pos.0, pos.1]));
+        }
+        Ok(json!({
+            "km": total / 1000.0, "minutes": end / 60.0, "minutes_airliner": base[base.len() - 1].t / 60.0,
+            "supersonic_share": quick / total, "times_supersonic": times,
+            "top_mach": steps.iter().map(|s| s.mach).fold(0.0, f64::max),
+            "depart": self.times.get(depart.round() as usize), "phases": phases, "points": rows, "trace": trace,
+        }))
+    }
+}

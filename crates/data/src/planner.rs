@@ -165,12 +165,12 @@ impl Planner {
         let mut rows = Vec::new();
         for ft in q["altitudes"].as_array().ok_or("no altitudes")? {
             let mut one = q.clone();
-            one["op"] = json!("route");
+            one["op"] = json!("flight");
             one["alt_ft"] = ft.clone();
             // An altitude that cannot be flown is left blank, not hidden.
             rows.push(match self.ask(&one) {
                 Ok(r) if r["need"].is_number() => return Ok(r),
-                Ok(r) => json!({ "alt_ft": ft, "minutes": r["minutes"], "minutes_at_085": r["minutes_at_085"],
+                Ok(r) => json!({ "alt_ft": ft, "minutes": r["minutes"], "minutes_airliner": r["minutes_airliner"],
                     "supersonic_share": r["supersonic_share"] }),
                 Err(e) => json!({ "alt_ft": ft, "why": e }),
             });

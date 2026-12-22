@@ -46,6 +46,8 @@ pub(crate) struct Settings {
     pub(crate) buffer: Buffer,
     /// Mach flown where no boom-free supersonic speed exists.
     pub(crate) subsonic: f64,
+    /// Fastest Mach number the aircraft can fly.
+    pub(crate) top: f64,
     /// Height step of the search for the fastest layer, m. Maps and
     /// comparisons use a coarser one.
     pub(crate) step: f64,
@@ -64,6 +66,7 @@ pub(crate) fn settings(q: &Value) -> Res<Settings> {
         altitude: ft * FT,
         buffer: Buffer::Signal(l),
         subsonic: q["subsonic"].as_f64().unwrap_or(0.95),
+        top: f64::INFINITY,
         step: q["step_m"].as_f64().filter(|s| (10.0..=200.0).contains(s)).unwrap_or(Column::STEP),
     })
 }
@@ -98,13 +101,14 @@ impl Session {
     pub fn ask(&self, q: &Value) -> Res<Value> {
         match q["op"].as_str() {
             Some("route") => self.route(q),
+            Some("flight") => self.flight(q),
             Some("spot") => self.spot(q),
             Some("ray") => self.ray(q),
             _ => Err("unknown question".into()),
         }
     }
 
-    fn column(&self, i: usize, hour: usize, altitude: f64, step: f64) -> Res<(&Profile, Column)> {
+    pub(crate) fn column(&self, i: usize, hour: usize, altitude: f64, step: f64) -> Res<(&Profile, Column)> {
         let p = self.points.get(i).ok_or("no such point")?;
         let prof = p
             .hours
@@ -120,14 +124,14 @@ impl Session {
     /// Heading, ground speed and limit when holding `track` at the fastest
     /// allowed speed. The heading depends on the speed and the speed on the
     /// heading, so repeat until they settle.
-    fn fly(&self, c: &Column, prof: &Profile, track: f64, s: &Settings, fixed: Option<f64>) -> Res<(Limit, f64, f64)> {
+    pub(crate) fn fly(&self, c: &Column, prof: &Profile, track: f64, s: &Settings, fixed: Option<f64>) -> Res<(Limit, f64, f64)> {
         let l = prof.at(c.cruise);
         let a0 = sound_speed(l.t);
         let mut heading = track;
         let mut out = None;
         for _ in 0..12 {
             let lim = c.limit(heading, s.buffer);
-            let mach = fixed.unwrap_or_else(|| flown(&lim, s.subsonic));
+            let mach = fixed.unwrap_or_else(|| flown(&lim, s));
             let (h, gs) = wind_triangle(track, mach * a0, (l.east, l.north))
                 .ok_or("the wind is too strong to hold this course")?;
             let change = (h - heading + 540.0).rem_euclid(360.0) - 180.0;
@@ -285,13 +289,14 @@ impl Session {
     }
 }
 
-/// The speed to fly: the buffered limit if it is supersonic, otherwise the
+/// The speed to fly: the buffered limit if it is supersonic, up to the
+/// fastest this aircraft can go, otherwise the
 /// subsonic setting.
-fn flown(l: &Limit, subsonic: f64) -> f64 {
-    l.mach_buffered.filter(|&m| m > 1.0).unwrap_or(subsonic)
+fn flown(l: &Limit, s: &Settings) -> f64 {
+    l.mach_buffered.map(|m| m.min(s.top)).filter(|&m| m > 1.0).unwrap_or(s.subsonic)
 }
 
-fn limit_json(l: &Limit) -> Value {
+pub(crate) fn limit_json(l: &Limit) -> Value {
     json!({
         "heading": l.heading, "cutoff": l.mach_cutoff, "buffered": l.mach_buffered,
         "offtrack": l.mach_offtrack, "peak_m": l.z_peak, "safe_m": l.z_safe,
