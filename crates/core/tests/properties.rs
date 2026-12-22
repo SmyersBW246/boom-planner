@@ -138,6 +138,29 @@ fn ray_tracing_agrees_with_cutoff() {
         }
     });
 }
+/// At the quiet limit every part of the shock turns back with the full margin.
+/// The part heading `s` degrees off the track moves like a jet pointed that
+/// way at M cos(s), so ordinary ray tracing can check it.
+#[test]
+fn margin_holds_off_to_the_side() {
+    let mut checked = 0;
+    cases(|_, ls, h| {
+        let l = lim(&ls, h, Buffer::Fixed(500.0));
+        let Some(m) = l.mach_buffered else { return };
+        let p = Profile::new(ls.clone()).unwrap();
+        for s in (-30..=30).step_by(3) {
+            let part = m * (s as f64).to_radians().cos();
+            if part <= 1.0005 {
+                continue;
+            }
+            let ray = trace(&p, 0.0, CRUISE, h + s as f64, part - 1e-4);
+            let peak = lim(&ls, h + s as f64, SIG).z_peak;
+            assert!(!ray.reaches_ground && ray.caustic.unwrap() >= peak + 495.0, "{s} degrees off at Mach {m}");
+            checked += 1;
+        }
+    });
+    assert!(checked > 500, "{checked}");
+}
 #[test]
 fn calm_air_has_no_offtrack_penalty() {
     let ls: Vec<_> = (0..=40).map(|i| standard(i as f64 * 500.0)).collect();

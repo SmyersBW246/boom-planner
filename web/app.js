@@ -217,7 +217,7 @@ async function newPoint() {
       : l.headwind_kt < 0 ? `${article(w)} ${int(w)} knot tailwind already carries the aircraft, which leaves less room to go faster.`
         : `${article(w)} ${int(w)} knot headwind slows it over the ground, which allows a higher Mach number.`);
     const hold = l.buffered - MISS;
-    $('point-care').textContent = `At 45,000 ft, forecasts for the next few hours were within ${MISS.toFixed(3)} Mach of balloon measurements 95% of the time. ${hold > 1 ? `Planning for ${fine(hold)} leaves room for that.` : 'Allowing for that leaves no supersonic speed here.'} ${l.buffered >= l.offtrack ? 'Here the limit comes from sound heading off to one side, which has no margin of its own.' : `With no safety margin above the ground at all, the edge is ${fine(l.offtrack)}.`}`;
+    $('point-care').textContent = `At 45,000 ft, forecasts for the next few hours were within ${MISS.toFixed(3)} Mach of balloon measurements 95% of the time. ${hold > 1 ? `Planning for ${fine(hold)} leaves room for that.` : 'Allowing for that leaves no supersonic speed here.'} With no safety margin above the ground at all, the edge is ${fine(l.offtrack)}.`;
   } else {
     $('point-limit').textContent = 'No supersonic speed is quiet here';
     $('point-wind').textContent = 'Sound travels too slowly in the air below for this height and direction. Another altitude, time or direction may work.';

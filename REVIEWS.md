@@ -38,7 +38,13 @@ A separate reviewer, which had not worked on the code, read the national planner
 | A refused route left the old numbers under the new city names | The old results keep their own names and are greyed out until a new plan works |
 | Exports and shared links could mix new choices with old results | They use the choices behind the results on screen, and are off while those are out of date |
 | The method page said humidity was part of the calculation | It is left out, and the page now says so and that this lowers the limit slightly |
-| "Margin on both sides" was wrong | The added margin covers sound heading straight ahead only, and the page says so |
+| "Margin on both sides" was wrong | The page was corrected first. The margin was then extended to every direction, as described in the next section |
 | The 0.028 Mach forecast error was given without its conditions | The page now says it is for 45,000 ft and the next few hours |
 | The table could round a flown Mach number up past its limit | It now rounds down |
 | The latest departure left too few forecast hours for a strong headwind | It now allows for 650 km/h over the ground, and says when a departure was moved |
+
+## The safety margin to the side, December 21, 2026
+
+The website work noticed that the quiet limit kept its margin only for sound heading straight ahead. Sound spreading to the side was only held to the bare edge. The margin now applies in every direction. A new test traces the sound at each angle on 300 random days, and the old code fails it.
+
+On the saved Denver to New York forecast, in twelve directions, the limit drops by 0.003 Mach in the middle case, 0.012 at the 95% mark and 0.023 at most. The balloon study was run again. Eastbound days at Mach 1.10 or faster went from 12.5% to 11.8%, and westbound from 98.1% to 97.9%. The NASA comparison does not use the margin, so it did not change.
