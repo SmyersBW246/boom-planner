@@ -289,7 +289,7 @@ export function forecast() {
   b += `<path d="M${X(0)} ${Y(base)}L${X(72)} ${Y(base + 72 * per_hour)}" stroke="#0d1b3e" stroke-width="2" fill="none"/>`;
   for (const h of [0, 24, 48, 72]) b += text(X(h), B + 18, h, h === 72 ? 'text-anchor="end"' : 'text-anchor="middle"');
   b += text(0, 12, 'Forecast limit minus balloon limit, Mach') + text(R, H - 6, 'Hours ahead', 'text-anchor="end"');
-  b += text(X(1), Y(0.0355), 'Allowance used here');
+  b += text(X(1), Y(0.0355), 'Forecast allowance');
   put('fc', W, H, b, 'How far forecast limits were from balloon limits, by hours ahead', x => {
     const d = D[Math.max(0, Math.min(5, Math.floor((x - L) / (X(12) - L))))];
     return { say: `${d.from_h} to ${d.from_h + 12} hours ahead\n90% between ${signed(d.p5)} and ${signed(d.p95)}\nMiddle ${signed(d.p50)}\n${int(d.n)} comparisons`, mark: '' };

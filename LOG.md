@@ -1,7 +1,7 @@
 # Work log
 
 ## Next
-Independent review of the joined product. When NASA's PCBoom arrives, run the F-18 case and a few routes against it. Nothing goes public until Brewster says so.
+When NASA's PCBoom arrives, run the F-18 case and a few routes against it. Nothing goes public until Brewster says so.
 
 ## 2026-12-21
 - Plan approved. Milestones 1 to 4 and issues 1 to 10 opened (repo is private).
@@ -19,3 +19,4 @@ Independent review of the joined product. When NASA's PCBoom arrives, run the F-
 - Forecast study finished: 32 forecasts from 2026 out to 72 hours, and the first hours of archived forecasts from 2021 to 2026, against 9,246 balloon flights. The allowance was set on the 32 and covered 94.5 to 95.5% in each year of the archive.
 - Whole flights added to the national planner on the `full-flight` branch: takeoff, climb, speeding up, descent and landing, four aircraft or your own figures, up to four places to fly over and 26 ready-made routes. Bugs fixed on the way: flown speed up to 0.012 Mach over the limit when the air got colder within a step or the forecast hour changed, 254 knots just under 10,000 ft on the way down, and airport heights taken from nearby peaks.
 - `full-flight` merged into main. The national planner now takes the forecast allowance off by hours into the forecast instead of one fixed figure. All Rust tests and both page checks pass.
+- Independent review of the joined product. No quiet limit was exceeded on about 5,300 random flights. Fixed wording that credited the forecast allowance to six years of data when it was set on April to December 2026, and added a check by season. January to March came out at 93%.

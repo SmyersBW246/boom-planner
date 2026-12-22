@@ -19,7 +19,8 @@ Air is colder at cruise altitude than near the ground, and sound travels faster 
 | Difference from the threshold NASA worked out for 31 test passes in 2012 | 0.006 Mach typical, 0.015 at worst |
 | Boom from a jet like Concorde at Mach 1.25, 45,000 ft over New York in the saved forecast | 2.1 lb/ft² along a strip 48 miles wide |
 | Boom pressure here against two worked examples from NASA | within 5% below an SR-71, 10% lower off to the side of a B-58 |
-| Limit from a forecast against the limit from a balloon, 2021 to 2026 | 95% of limits are less than 0.025 Mach too fast a day ahead, and 0.034 three days ahead |
+| Limit from a forecast against the limit from a balloon, 32 forecasts from April to December 2026 | 95% of limits are less than 0.025 Mach too fast a day ahead, and 0.034 three days ahead |
+| Same allowance on the first hours of forecasts from 2021 to 2026 | Holds for 94.5 to 95.5% of limits in each year, and 93% in January to March |
 | How often the boom would still land at the limit shown | 5% in the first 12 hours, 14% at 60 to 72 hours. Under 1% after taking off the forecast allowance |
 
 NASA's threshold in that comparison was also calculated from weather, so it checks the formula and does not prove what people on the ground would hear.
@@ -62,7 +63,7 @@ Nothing here is online. Putting it online takes a Cloudflare account, its token 
 
 ## What it leaves out
 
-The jet flies straight and level. Descending lowers the limit, and speeding up or turning above it can focus a boom onto the ground. Turbulence is ignored. Below the turning height a faint rumble can still arrive, and the page does not predict how loud it is, so "quiet" here does not show that a flight meets the FAA's proposed limit. The pressures are for a jet shaped like Concorde, and a jet built to be quiet would do better. The full list is in [ASSUMPTIONS.md](ASSUMPTIONS.md) and [OPEN_ISSUES.md](OPEN_ISSUES.md). This is a student project and is not for flight planning.
+The route page keeps the jet straight and level. The national planner adds an estimated climb and descent, flown below the speed of sound. Descending lowers the limit, and speeding up or turning above it can focus a boom onto the ground. Turbulence is ignored. Below the turning height a faint rumble can still arrive, and the page does not predict how loud it is, so "quiet" here does not show that a flight meets the FAA's proposed limit. The pressures are for a jet shaped like Concorde, and a jet built to be quiet would do better. The full list is in [ASSUMPTIONS.md](ASSUMPTIONS.md) and [OPEN_ISSUES.md](OPEN_ISSUES.md). This is a student project and is not for flight planning.
 
 ## Layout
 

@@ -446,16 +446,20 @@ pub fn forecast(dir: &str, out: &str) -> Res<()> {
     let pick = |f: &dyn Fn(&Case) -> bool| -> Vec<&Case> { runs.iter().copied().filter(|c| f(c)).collect() };
     let leads: Vec<Value> = (0..6).map(|k| { let mut v = summary(&pick(&|c| c.lead.unwrap_or(0) / 12 == k)); v["from_h"] = json!(k * 12); v }).collect();
     let alts: Vec<Value> = ALTS.iter().map(|&a| { let mut v = summary(&pick(&|c| c.alt_ft == a)); v["alt_ft"] = json!(a); v }).collect();
-    let years: BTreeMap<String, Value> = (2021..=2026).filter_map(|y| {
-        let g: Vec<&Case> = past.iter().copied().filter(|c| date(c.day).starts_with(&y.to_string())).collect();
+    // How often the allowance held in part of the archive, which joins the
+    // first hours of each run.
+    let archive = |keep: &dyn Fn(&str) -> bool| -> Option<Value> {
+        let g: Vec<&Case> = past.iter().copied().filter(|c| keep(&date(c.day))).collect();
         (!g.is_empty()).then(|| {
-            // This archive joins the first hours of each run.
             let ok = g.iter().filter(|c| miss(c) <= fit.0 + fit.1 * 6.0).count() as f64 / g.len() as f64;
             let mut v = summary(&g);
             v["under"] = json!(ok);
-            (y.to_string(), v)
+            v
         })
-    }).collect();
+    };
+    let years: BTreeMap<String, Value> = (2021..=2026).filter_map(|y| Some((y.to_string(), archive(&|d| d.starts_with(&y.to_string()))?))).collect();
+    // The 32 runs hold no January to March, so the archive is the only test there.
+    let quarters: BTreeMap<String, Value> = (0..4).filter_map(|q| Some((format!("months {} to {}", 3 * q + 1, 3 * q + 3), archive(&|d| (d[5..7].parse::<usize>().unwrap_or(1) - 1) / 3 == q)?))).collect();
     let mut flights: Vec<(usize, i64, u32)> = all.iter().map(|c| (c.station, c.day, c.hour)).collect();
     flights.sort();
     flights.dedup();
@@ -464,7 +468,7 @@ pub fn forecast(dir: &str, out: &str) -> Res<()> {
         "not_offered": 1.0 - offered.len() as f64 / all.len() as f64,
         "margin": {"base": fit.0, "per_hour": fit.1, "share": 0.95},
         "held_out": {"runs": held(starts.len(), &|c| starts.binary_search(&start(c)).unwrap_or(0)), "stations": held(STATIONS.len(), &|c| c.station)},
-        "leads": leads, "altitudes": alts, "years": years,
+        "leads": leads, "altitudes": alts, "years": years, "quarters": quarters,
     }))
 }
 

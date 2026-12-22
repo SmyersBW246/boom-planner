@@ -74,7 +74,7 @@ function newPlace() {
       : l.headwind_kt < 0 ? `${article(w)} ${int(w)} knot tailwind already carries you, which leaves less room to go faster.`
         : `${article(w)} ${int(w)} knot headwind slows you over the ground, which lets you fly a higher Mach number.`);
     const miss = missAt(p.minutes), hold = l.buffered - miss;
-    $('careful').textContent = `This forecast could be ${miss.toFixed(2)} Mach too fast. To allow for that, ${hold > 1 ? `hold ${mach(hold)}` : 'stay below Mach 1 here'}. The physical edge, with no safety margin, is ${mach(l.offtrack)}.`;
+    $('careful').textContent = `This forecast could be ${miss.toFixed(3)} Mach too fast. To allow for that, ${hold > 1 ? `hold ${mach(hold)}` : 'stay below Mach 1 here'}. The physical edge, with no safety margin, is ${mach(l.offtrack)}.`;
   } else {
     $('headline').innerHTML = `${here} you have to stay <b>below Mach 1</b> because no supersonic speed keeps the boom off the ground`;
     $('ground').textContent = 'The air below carries sound too slowly for this height and direction. Try another altitude, time or direction.';
@@ -233,7 +233,7 @@ $('station').innerHTML = '<option value="all">the whole Denver to New York route
 $('station').value = 'all';
 $('station').onchange = drawYear;
 $('faint-say').textContent = `In 2012 NASA flew an F-18 near its own boom limit over California. For ${FAINT.passes.length} passes I compared NASA's published limit with mine, using that day's weather balloons. The typical difference is ${FAINT.rms.toFixed(3)} Mach. NASA's limits hardly changed over those days, so this shows the level is right, not that every small swing is caught.`;
-$('fc-say').textContent = `I compared limits from old forecasts with limits from ${int(FORECAST.balloons)} balloon flights, 2021 to 2026. A day ahead, 95% of forecast limits were less than ${(FORECAST.margin.base + 24 * FORECAST.margin.per_hour).toFixed(3)} Mach too fast. Three days ahead that grows to ${(FORECAST.margin.base + 72 * FORECAST.margin.per_hour).toFixed(3)}. Each bar holds 90% of the comparisons.`;
+$('fc-say').textContent = `I compared limits from ${FORECAST.runs} forecasts made between April and December 2026 with limits from weather balloons. A day ahead, 95% of forecast limits were less than ${(FORECAST.margin.base + 24 * FORECAST.margin.per_hour).toFixed(3)} Mach too fast. Three days ahead that grows to ${(FORECAST.margin.base + 72 * FORECAST.margin.per_hour).toFixed(3)}. Each bar holds 90% of the comparisons. On the first hours of older forecasts, 2021 to 2026, the same allowance held about 95% of the time, and 93% in January to March.`;
 
 function fixed() { drawYear(); chart.faint(); chart.forecast(); }
 let wide = innerWidth;
