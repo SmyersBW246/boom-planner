@@ -113,3 +113,13 @@ The last two rows cover only the flights that were bent, 118 and 106 of them.
 | Very long flights with several stops could run past the hours of forecast loaded | Left as it is. The three spare hours cover the flights this map allows |
 
 The review did not open the NASA jet's report or run the page in a browser.
+
+## Saved plan replayed, 2026-12-22
+
+One flight, Los Angeles to New York at 40,000 ft, planned on NOAA's run of 21 December 18:00 UTC and replayed in the run of 22 December 06:00 UTC. Results are in `results/replay-LAX-JFK.json`.
+
+- Quiet limits moved by -0.014 to +0.016 Mach, and by -0.002 on average, over the 32 points that had a limit in both.
+- None of the 21 supersonic points went over the quiet limit. The least room was 0.015 Mach, 1,280 nautical miles out.
+- The later run is still a forecast, 2 to 5 hours old over the flight, from the same model. No balloons are involved, and one flight says little about how often this holds.
+- Only the points in the file are checked, about 40 nautical miles apart.
+- In its own forecast the plan comes back within 0.002 Mach. The two points that differ are turning points. The code from before the turn fix (`0a79372`) repeats the file exactly, so it was saved from a page built before that fix.

@@ -1,0 +1,189 @@
+{
+ "plan": "boom-planner-LAX-JFK-2026-12-22T0800Z-40000ft.json",
+ "plan_run_utc": "2026-12-21T18:00",
+ "replay_run_utc": "2026-12-22T06:00",
+ "points": 55,
+ "supersonic_points": 21,
+ "over_the_quiet_limit": 0,
+ "over_the_edge": 0,
+ "least_room_mach": 0.015,
+ "least_room_at_nmi": 1279.5,
+ "limit_change": {
+  "points": 32,
+  "mean": -0.002,
+  "lowest": -0.014,
+  "highest": 0.016
+ },
+ "minutes_in_plan": 207,
+ "minutes_replanned": 207.2,
+ "supersonic": [
+  {
+   "time_utc": "2026-12-22T09:54",
+   "distance_nmi": 1199.7,
+   "mach_flown": 1.002,
+   "limit_in_plan": 1.032,
+   "limit_now": 1.025,
+   "edge_now": 1.045
+  },
+  {
+   "time_utc": "2026-12-22T09:57",
+   "distance_nmi": 1239.6,
+   "mach_flown": 1.008,
+   "limit_in_plan": 1.043,
+   "limit_now": 1.041,
+   "edge_now": 1.055
+  },
+  {
+   "time_utc": "2026-12-22T10:01",
+   "distance_nmi": 1279.5,
+   "mach_flown": 1.019,
+   "limit_in_plan": 1.048,
+   "limit_now": 1.034,
+   "edge_now": 1.055
+  },
+  {
+   "time_utc": "2026-12-22T10:04",
+   "distance_nmi": 1319.4,
+   "mach_flown": 1.024,
+   "limit_in_plan": 1.054,
+   "limit_now": 1.046,
+   "edge_now": 1.064
+  },
+  {
+   "time_utc": "2026-12-22T10:08",
+   "distance_nmi": 1359.3,
+   "mach_flown": 1.03,
+   "limit_in_plan": 1.055,
+   "limit_now": 1.048,
+   "edge_now": 1.065
+  },
+  {
+   "time_utc": "2026-12-22T10:11",
+   "distance_nmi": 1399.2,
+   "mach_flown": 1.032,
+   "limit_in_plan": 1.062,
+   "limit_now": 1.055,
+   "edge_now": 1.073
+  },
+  {
+   "time_utc": "2026-12-22T10:15",
+   "distance_nmi": 1439.1,
+   "mach_flown": 1.038,
+   "limit_in_plan": 1.065,
+   "limit_now": 1.056,
+   "edge_now": 1.073
+  },
+  {
+   "time_utc": "2026-12-22T10:18",
+   "distance_nmi": 1479.1,
+   "mach_flown": 1.041,
+   "limit_in_plan": 1.079,
+   "limit_now": 1.07,
+   "edge_now": 1.086
+  },
+  {
+   "time_utc": "2026-12-22T10:22",
+   "distance_nmi": 1519,
+   "mach_flown": 1.055,
+   "limit_in_plan": 1.094,
+   "limit_now": 1.089,
+   "edge_now": 1.102
+  },
+  {
+   "time_utc": "2026-12-22T10:26",
+   "distance_nmi": 1559,
+   "mach_flown": 1.062,
+   "limit_in_plan": 1.092,
+   "limit_now": 1.086,
+   "edge_now": 1.098
+  },
+  {
+   "time_utc": "2026-12-22T10:29",
+   "distance_nmi": 1598.9,
+   "mach_flown": 1.06,
+   "limit_in_plan": 1.086,
+   "limit_now": 1.085,
+   "edge_now": 1.091
+  },
+  {
+   "time_utc": "2026-12-22T10:33",
+   "distance_nmi": 1638.9,
+   "mach_flown": 1.06,
+   "limit_in_plan": 1.084,
+   "limit_now": 1.08,
+   "edge_now": 1.088
+  },
+  {
+   "time_utc": "2026-12-22T10:36",
+   "distance_nmi": 1678.9,
+   "mach_flown": 1.06,
+   "limit_in_plan": 1.085,
+   "limit_now": 1.083,
+   "edge_now": 1.09
+  },
+  {
+   "time_utc": "2026-12-22T10:40",
+   "distance_nmi": 1718.8,
+   "mach_flown": 1.051,
+   "limit_in_plan": 1.084,
+   "limit_now": 1.082,
+   "edge_now": 1.088
+  },
+  {
+   "time_utc": "2026-12-22T10:44",
+   "distance_nmi": 1758.7,
+   "mach_flown": 1.049,
+   "limit_in_plan": 1.073,
+   "limit_now": 1.075,
+   "edge_now": 1.086
+  },
+  {
+   "time_utc": "2026-12-22T10:47",
+   "distance_nmi": 1798.6,
+   "mach_flown": 1.045,
+   "limit_in_plan": 1.073,
+   "limit_now": 1.072,
+   "edge_now": 1.08
+  },
+  {
+   "time_utc": "2026-12-22T10:51",
+   "distance_nmi": 1838.5,
+   "mach_flown": 1.036,
+   "limit_in_plan": 1.067,
+   "limit_now": 1.061,
+   "edge_now": 1.072
+  },
+  {
+   "time_utc": "2026-12-22T10:54",
+   "distance_nmi": 1878.4,
+   "mach_flown": 1.034,
+   "limit_in_plan": 1.058,
+   "limit_now": 1.062,
+   "edge_now": 1.068
+  },
+  {
+   "time_utc": "2026-12-22T10:58",
+   "distance_nmi": 1918.3,
+   "mach_flown": 1.033,
+   "limit_in_plan": 1.057,
+   "limit_now": 1.054,
+   "edge_now": 1.064
+  },
+  {
+   "time_utc": "2026-12-22T11:02",
+   "distance_nmi": 1958,
+   "mach_flown": 1.033,
+   "limit_in_plan": 1.06,
+   "limit_now": 1.056,
+   "edge_now": 1.062
+  },
+  {
+   "time_utc": "2026-12-22T11:05",
+   "distance_nmi": 1997.8,
+   "mach_flown": 1.036,
+   "limit_in_plan": 1.061,
+   "limit_now": 1.058,
+   "edge_now": 1.06
+  }
+ ]
+}
