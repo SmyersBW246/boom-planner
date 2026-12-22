@@ -17,6 +17,7 @@ const MOST = 4; // places to fly over
 const engine = new Engine();
 let keepCompare = false; // a choice made in the comparison should not wipe it
 let path, route, spot, place, away = false, job = 0, looks = 0;
+let bends = null, bendsFor = ''; // turning points on each leg, and the choices they were found for
 let shown = null; // the choices behind the results on screen, which can differ from the form for a moment
 let fresh = false; // whether the results match the form
 const metres = () => s.wave === 300 ? 91.4 : s.wave / 3.28084;
@@ -46,7 +47,7 @@ function usual() {
 function settle(ok) {
   fresh = ok;
   document.querySelectorAll('.result, .point').forEach(e => e.classList.toggle('stale', !ok));
-  for (const id of ['csv', 'json', 'link', 'print', 'mach', 'mach-reset']) $(id).disabled = !ok;
+  for (const id of ['csv', 'json', 'link', 'print', 'bend', 'mach', 'mach-reset']) $(id).disabled = !ok;
 }
 function fail(e) {
   const why = navigator.onLine === false ? 'You are offline, so the forecast could not be downloaded.' : /reach/.test(e.message) ? 'The forecast ends before this flight does. Choose an earlier departure.' : `${e.message}.`;
@@ -99,24 +100,34 @@ function vias() { $('add-stop').hidden = $('vias').children.length / 2 >= MOST; 
 
 /** A new set of airports: work out the ground track, then the flight. */
 async function newPath() {
-  const mine = ++job, q = { op: 'path', stops: s.stops.map(a => [a.lat, a.lon]) };
+  const mine = ++job;
   error('');
   settle(false);
   path = null;
   moved = false;
   compareJob++; // an unfinished comparison belongs to the old route
   try {
-    const track = await engine.answer(q);
+    if (bends && bendsFor !== choices()) bends = null;
+    await track(mine);
     if (mine !== job) return;
-    path = track;
     s.i = -1;
-    engine.slow(q).catch(() => {}); // the background copy needs the same track
     const water = map.landTest();
     away = path.points.some(p => !water(p[0], p[1]));
     fitDeparture();
     await plan(mine);
   } catch (e) { if (mine === job) fail(e); }
 }
+/** The ground track through the airports and any turning points. */
+async function track(mine) {
+  const q = { op: 'path', stops: s.stops.map(a => [a.lat, a.lon]), ...(bends && { bends }) };
+  const got = await engine.answer(q);
+  if (mine !== job) return;
+  path = got;
+  engine.slow(q).catch(() => {}); // the background copy needs the same track
+}
+/** Everything a bent path depends on. When one of these changes the path is no longer the right one. */
+const choices = () => JSON.stringify([s.stops.map(a => a.code), engine.times[s.dep], s.alt, s.wave, planes.toLink(s.craft)]);
+const question = () => ({ hour: s.dep, alt_ft: s.alt, signal_m: metres(), allowance: allowance(), craft: planes.whole(s.craft), fields_ft: fields(s.stops) });
 
 const TOO_LATE = 'The forecast ends too soon for that departure, so the latest one that fits is shown.';
 /** A careful ground speed for this aircraft in km/h, with a headwind. */
@@ -138,6 +149,12 @@ async function plan(mine = ++job) {
   if (!keepCompare) clearCompare();
   keepCompare = false;
   try {
+    if (bends && bendsFor !== choices()) {
+      bends = null;
+      s.i = -1;
+      await track(mine);
+      if (!alive()) return;
+    }
     const hours = [];
     for (let k = s.dep; k <= Math.min(engine.times.length - 1, s.dep + Math.ceil(path.km / (pace() + 150)) + 1); k++) hours.push(k);
     if (engine.missing(hours)) {
@@ -146,14 +163,15 @@ async function plan(mine = ++job) {
       await engine.loadAll(hours);
       if (!alive()) return;
     }
-    const r = await engine.answer({ op: 'flight', hour: s.dep, alt_ft: s.alt, signal_m: metres(), allowance: allowance(), craft: planes.whole(s.craft), fields_ft: fields(s.stops) }, alive);
+    const r = await engine.answer({ op: 'flight', ...question() }, alive);
     if (!r || !alive()) return;
     route = r;
-    shown = { stops: s.stops, dep: s.dep, alt: s.alt, wave: s.wave, craft: s.craft };
+    shown = { stops: s.stops, dep: s.dep, alt: s.alt, wave: s.wave, craft: s.craft, bends };
     settle(true);
     error(moved ? TOO_LATE : '');
     $('plan').setAttribute('aria-busy', 'false');
     usual();
+    bendWords();
     if (s.i < 0 || s.i >= route.points.length) s.i = startPoint();
     drawTrip();
     await newPoint();
@@ -161,6 +179,59 @@ async function plan(mine = ++job) {
     look();
   } catch (e) { if (alive()) fail(e); }
 }
+
+/** What bending the path around the wind is worth, or an offer to look. */
+function bendWords() {
+  const d = route.shortest;
+  $('bend').textContent = d ? 'Go back to the shortest path' : 'Find a faster path';
+  $('bend').hidden = false;
+  if (!d) { $('bend-say').textContent = ''; return; }
+  const saves = Math.round(d.minutes - route.minutes), more = Math.round((route.km - d.km) / NMI);
+  const worse = d.holds === false ? 'the engines cannot hold the speeds' : d.enough === false ? 'the fuel does not last' : '';
+  const time = saves >= 1 ? `lands ${int(saves)} minute${saves > 1 ? 's' : ''} earlier than on` : saves <= -1 ? `takes ${int(-saves)} minute${saves < -1 ? 's' : ''} longer than` : 'takes about as long as';
+  const f = route.fuel, extra = f && f.holds && d.holds ? f.used_kg - d.used_kg : null;
+  const fuel = extra == null || Math.abs(extra) * LB < 100 ? '' : ` It burns about ${pounds(Math.abs(extra))} ${extra > 0 ? 'more' : 'less'} fuel.`;
+  $('bend-say').textContent = `This path bends up to ${int(path.aside_km / NMI)} nautical miles to the side to make better use of the weather, and ${time} the shortest path, the dashed line on the map.${worse ? ` On the shortest path ${worse}.` : ''} It is ${more < 1 ? 'less than a nautical mile' : `${int(more)} nautical mile${more > 1 ? 's' : ''}`} longer.${fuel} It is the fastest path found, and airspace and other traffic are not considered.`;
+}
+$('bend').onclick = async () => {
+  if (!fresh) return;
+  if (route.shortest) {
+    bends = null;
+    keepCompare = true;
+    s.i = -1;
+    const mine = ++job;
+    settle(false);
+    try { await track(mine); if (mine === job) await plan(mine); } catch (e) { if (mine === job) fail(e); }
+    return;
+  }
+  const mine = job, alive = () => mine === job, wanted = choices();
+  $('bend').disabled = true;
+  $('bend-say').textContent = 'Looking for a faster path. This can take up to half a minute.';
+  try {
+    // A slightly longer flight can need one more hour than the shortest.
+    const more = Math.min(engine.times.length - 1, Math.ceil(route.points.at(-1).hour) + 1);
+    await engine.loadAll(Array.from({ length: more - s.dep + 1 }, (_, k) => s.dep + k));
+    const b = await engine.slow({ op: 'bend', ...question(), step_m: STEP }, alive);
+    if (!b || !alive()) return;
+    if (!b.bends) {
+      $('bend-say').textContent = 'No path was found that saves a minute or more on this flight, so it stays on the shortest one.';
+      $('bend').hidden = true;
+      return;
+    }
+    bends = b.bends;
+    bendsFor = wanted;
+    keepCompare = true;
+    s.i = -1;
+    const next = ++job;
+    settle(false);
+    await track(next);
+    if (next === job) await plan(next);
+  } catch (e) {
+    if (!alive()) return;
+    $('bend-say').textContent = `The search stopped. ${e.message}.`;
+    console.warn(e);
+  } finally { $('bend').disabled = !fresh; }
+};
 
 /** Start above the biggest city on the way. */
 function startPoint() {
@@ -220,7 +291,7 @@ function drawTrip() {
   const via = shown.stops.slice(1, -1).map(a => a.city), far = route.km / NMI, reach = shown.craft.range_nmi;
   const low = Math.min(...quick), high = Math.max(...quick);
   const range = quick.length ? ` The planned limit on those stretches ${down(low) === down(high) ? `is ${mach(low)}` : `runs from ${mach(low)} to ${down(high)}`}.` : '';
-  $('detail').textContent = `${what}${range} The route is ${int(route.km / NMI)} nautical miles${via.length ? ` over ${via.length > 1 ? `${via.slice(0, -1).join(', ')} and ${via.at(-1)}` : via[0]}` : ' on the shortest path'}. Times run from takeoff to landing, without taxi.${reach && far > reach ? ` That is farther than the ${int(reach)} nautical miles this aircraft can fly.` : ''}`;
+  $('detail').textContent = `${what}${range} The route is ${int(route.km / NMI)} nautical miles${via.length ? ` over ${via.length > 1 ? `${via.slice(0, -1).join(', ')} and ${via.at(-1)}` : via[0]}` : ''}${route.shortest ? ', bent to suit the weather' : via.length ? '' : ' on the shortest path'}. Times run from takeoff to landing, without taxi.${reach && far > reach ? ` That is farther than the ${int(reach)} nautical miles this aircraft can fly.` : ''}`;
   if (route.fuel && !(route.fuel.holds && route.fuel.enough)) $('detail').textContent += route.fuel.holds ? ' By our estimate it does not carry enough fuel for this flight.' : ` By our estimate its engines cannot hold these speeds at ${int(shown.alt)} ft. A lower altitude may work.`;
   flightWords();
   $('abroad').hidden = !away;
@@ -230,7 +301,7 @@ function drawTrip() {
     if (c?.over && c.people > 400 && i > 1 && i < end - 1 && !towns.some(t => t.name === c.name)) towns.push({ i, name: c.name });
   });
   chart.profile(route, s.i, [{ i: 0, name: a.city }, ...towns, { i: end, name: b.city }], pick);
-  map.drawRoute(route, s.i, shown.stops, pick);
+  map.drawRoute(route, s.i, shown.stops, route.shortest && path?.shortest, pick);
   chart.table(route, m => utcTime(+date(route.depart) + m * 6e4));
 }
 
@@ -384,7 +455,7 @@ async function compare() {
   const mine = ++compareJob, alive = () => mine === compareJob;
   const { list, every } = departures(), cols = [];
   $('compare-go').hidden = true;
-  $('compare-say').textContent = `Minutes saved from takeoff to landing against an ordinary airliner, for a departure every ${every === 1 ? 'hour' : `${every} hours`} the forecast covers. Select one to see that flight.${s.craft.fuel ? ' Crossed out means the engines cannot hold the speed or the fuel does not last.' : ''}`;
+  $('compare-say').textContent = `Minutes saved from takeoff to landing against an ordinary airliner, both on the shortest path, for a departure every ${every === 1 ? 'hour' : `${every} hours`} the forecast covers. Select one to see that flight.${s.craft.fuel ? ' Crossed out means the engines cannot hold the speed or the fuel does not last.' : ''}`;
   try {
     for (const k of list) {
       $('compare-status').textContent = `Working out departure ${cols.length + 1} of ${list.length}`;
@@ -443,6 +514,7 @@ const about = () => ({
   forecast_model: engine.manifest.model, forecast_run_utc: iso(engine.run), planner_version: BUILT,
   airports: shown.stops.map(a => a.code), departure_utc: iso(engine.times[shown.dep]),
   altitude_ft: shown.alt, pressure_wave_length_ft: shown.wave,
+  path: shown.bends ? 'bent to suit the weather' : 'shortest', turning_points: shown.bends?.flat().map(p => p.join('/')),
   aircraft: shown.craft.name, ...Object.fromEntries(Object.entries(planes.figures(shown.craft)).map(([k, v]) => [`aircraft_${k}`, v])),
 });
 const legs = () => route.points.map(p => ({
@@ -455,7 +527,7 @@ const legs = () => route.points.map(p => ({
 }));
 $('csv').onclick = () => {
   const rows = legs(), cell = v => /[",\n]/.test(v ?? '') ? `"${String(v).replaceAll('"', '""')}"` : v ?? '';
-  const head = Object.entries(about()).map(([k, v]) => `# ${k}: ${Array.isArray(v) ? v.join(' ') : v}`);
+  const head = Object.entries(about()).filter(([, v]) => v !== undefined).map(([k, v]) => `# ${k}: ${Array.isArray(v) ? v.join(' ') : v}`);
   save(fileName('csv'), 'text/csv', [...head, Object.keys(rows[0]).join(','), ...rows.map(r => Object.values(r).map(cell).join(','))].join('\r\n') + '\r\n');
 };
 $('json').onclick = () => save(fileName('json'), 'application/json', JSON.stringify({
@@ -478,7 +550,7 @@ $('print').onclick = () => print();
 let planHash = '#plan';
 const OTHERS = { '#methods': 'Methods and limits', '#evidence': 'Studies and checks' };
 function remember() {
-  const q = new URLSearchParams({ route: shown.stops.map(a => a.code).join('-'), leave: iso(engine.times[shown.dep]), alt: shown.alt, wave: shown.wave, craft: planes.toLink(shown.craft) });
+  const q = new URLSearchParams({ route: shown.stops.map(a => a.code).join('-'), leave: iso(engine.times[shown.dep]), alt: shown.alt, wave: shown.wave, craft: planes.toLink(shown.craft), ...(shown.bends && { bends: shown.bends.map(l => l.map(p => p.join(',')).join('_')).join('*') }) });
   planHash = `#${q}`.replaceAll('%3A', ':').replaceAll('%2C', ',');
   document.querySelectorAll('[data-page=plan], a.name').forEach(a => { a.href = planHash; });
   if (!OTHERS[location.hash]) try { history.replaceState(null, '', planHash); } catch { /* not allowed in some viewers */ }
@@ -503,6 +575,12 @@ function recall() {
   if (q.get('leave')) {
     const k = engine.times.indexOf(Date.parse(q.get('leave') + 'Z'));
     if (k >= 0) s.dep = k; else note += 'The departure in this link is outside the current forecast, so another time is shown.';
+  }
+  bends = null;
+  if (q.get('bends') && !note) {
+    bends = q.get('bends').split('*').map(l => l ? l.split('_').map(p => p.split(',').map(Number)) : []);
+    bendsFor = choices();
+    if (bends.length !== s.stops.length - 1 || !bends.flat().every(p => p.length === 2 && p.every(Number.isFinite))) { bends = null; note = 'The turning points in this link could not be read, so the shortest path is shown.'; }
   }
   return note;
 }

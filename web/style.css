@@ -182,7 +182,7 @@ footer { padding: 1.6rem var(--side) 2rem; border-top: 1px solid var(--line); fo
   body { background: #fff; font-size: 10pt; }
   .bar { background: none; color: var(--ink); padding-inline: 0; }
   .bar .name, #status { color: var(--ink); }
-  .bar nav, .take, #swap, #add-stop, #craft-more, .places :is(#ready, label[for=ready]), .slide input, .slide .quiet, .sky, .pick, #compare-go, #tip, .trust a { display: none; }
+  .bar nav, .take, #swap, #add-stop, #bend, #craft-more, .places :is(#ready, label[for=ready]), .slide input, .slide .quiet, .sky, .pick, #compare-go, #tip, .trust a { display: none; }
   section, form, .mapbox, .charts, .point-say, footer { padding-inline: 0; }
   .desk { grid-template-columns: 17rem minmax(0, 1fr); column-gap: 1.4rem; }
   .places { grid-template-columns: 4.4rem minmax(0, 1fr); }

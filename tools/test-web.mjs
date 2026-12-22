@@ -35,6 +35,10 @@ const questions = [
   { op: 'ray', i: 20, ...base, heading: 80, mach: 1.3 },
   { op: 'field', ...base, heading: 80, step_m: 100 },
   { op: 'compare', hour: 0, altitudes: [35000, 60000], signal_m: 91.4, step_m: 100, craft, fields_ft: [5434, 13] },
+  { op: 'path', stops: [at('DEN'), at('JFK')], bends: [[[41.6, -97.2], [42.3, -88.1]]] },
+  { op: 'flight', ...base, craft, fields_ft: [5434, 13] },
+  { op: 'path', stops: [at('ORD'), at('DEN')] },
+  { op: 'bend', ...base, step_m: 100, craft, fields_ft: [672, 5434] },
   { op: 'path', stops: [at('SEA'), at('SFO')] },
   { op: 'route', ...base, hour: 1, alt_ft: 55000, reverse: true },
 ];

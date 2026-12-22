@@ -31,3 +31,6 @@
 | 2026-12-22 | Fuel and engine checks for three aircraft, and none for the X-59, the Mach 1.6 study airliner or your own figures | Those have no published weights, drag or engine figures to build on |
 | 2026-12-22 | A speed the engines cannot hold is crossed out in the comparison, and its fuel is not shown | A fuel figure for a flight that cannot be flown would mislead |
 | 2026-12-22 | The planner opens at 40,000 ft, down from 45,000 | Concorde often cannot hold quiet speeds higher up on long routes |
+| 2026-12-22 | The faster path is searched only when asked, and the shortest path stays the default | The search takes about 8 seconds in the browser, and gains were 2 minutes at most |
+| 2026-12-22 | Every path is scored by the same flight calculation the page shows, and gains under a minute are not offered | A rough search score could promise time the real flight does not save |
+| 2026-12-22 | The altitude comparison and the ordinary airliner always use the shortest path | They stay the same whether or not the path is bent |

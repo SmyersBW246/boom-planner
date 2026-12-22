@@ -2,6 +2,7 @@
 //! No network access here.
 pub mod flight;
 pub mod fuel;
+pub mod bend;
 pub mod grid;
 pub mod igra;
 pub mod openmeteo;

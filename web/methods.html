@@ -43,6 +43,16 @@
 </tbody></table></div>
 <p>These checks are at each aircraft's own cruise speed. No published fuel figure was found for a long flight between Mach 1.05 and 1.3, where most quiet limits fall, so expect larger errors there. Overture's missing figures were chosen to reach its target range, which means its range is not a check.</p>
 
+<h2 id="bend">Finding a faster path</h2>
+<p>The quiet limit and the wind both change from place to place, so the shortest path is not always the quickest. The planner can search for a path that lands earlier while staying at or below the planned limit.</p>
+<ul>
+<li>It tries paths up to 600 km to either side of each leg, or a fifth of the leg when that is less, with the forecast for the hour the aircraft would be there. The best ones are then flown through the same calculation as any other flight, including the climb and descent.</li>
+<li>Turns are 30 degrees at most. Each change through the speed of sound counts as an extra minute during the search, which keeps the path from hopping back and forth.</li>
+<li>Savings under a minute are not offered. On the nine flights tried with the forecast of December 21, 2026, the most it saved was 2 minutes, from Los Angeles to New York, and six of them saved less than one.</li>
+<li>It gives the best path it found. A slightly better one can exist. In a separate test of 135 curved paths, none beat it by more than 0.4 minutes.</li>
+<li>Airspace, other traffic, storms and the extra boom a turn can cause are not considered.</li>
+</ul>
+
 <h2>Aircraft figures</h2>
 <!--AIRCRAFT-->
 <p>Figures marked with an asterisk are assumed by this site because this site has no public source for them. You can change any of them on the planner.</p>

@@ -10,6 +10,8 @@ use crate::openmeteo;
 pub struct Session {
     pub(crate) points: Vec<Point>,
     pub(crate) times: Vec<String>,
+    /// The shortest path, when this one bends. An airliner is flown on that.
+    pub(crate) direct: Option<Box<Session>>,
 }
 
 pub(crate) struct Point {
@@ -93,6 +95,9 @@ pub(crate) fn settings(q: &Value) -> Res<Settings> {
 }
 
 impl Session {
+    /// Length of the route, m.
+    pub(crate) fn length(&self) -> f64 { self.points[self.points.len() - 1].along }
+
     /// `weather` is the Open-Meteo reply for equally spaced points from a to b.
     /// `terrain` holds ground heights (m) to consider around each point.
     pub fn load(a: (f64, f64), b: (f64, f64), weather: &str, terrain: &[Vec<f64>]) -> Res<Self> {
@@ -115,7 +120,7 @@ impl Session {
             let ground = terrain.get(i).into_iter().flatten().fold(p.elevation, |m, &h| m.max(h));
             points.push(Point { pos, along, course, ground, hours: p.hours });
         }
-        Ok(Self { points, times })
+        Ok(Self { points, times, direct: None })
     }
 
     /// Answers a question given as JSON.

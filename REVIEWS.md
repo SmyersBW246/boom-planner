@@ -74,3 +74,14 @@ Checked by me, with no outside reviewer yet. The studies page was opened from a 
 | Changing the plan would have rewritten the menu link to the new page | Only the planner links are rewritten |
 | The station count in the forecast check was typed in by hand | It is read from the results |
 | A direct link opened slightly below the top of the page, and a chart label sat on a bar | Both moved |
+
+## Fuel and the faster path, 2026-12-22
+
+Checked by me before the independent review below.
+
+| Check | Result |
+|---|---|
+| Fuel against published figures | Within 5% for Concorde and the NASA study jet at cruise speed. Nothing published to compare at quiet speeds |
+| 135 curved paths on seven route and hour pairs against the search | None faster by more than 0.4 minutes |
+| A bent path flown through the full calculation | Same time as the search gave, and never above the planned limit |
+| In the browser on Los Angeles to New York | The search took 8 seconds. The dashed line, going back, changing the altitude, reopening a link and the message for no gain all worked, at desktop and 375 pixel widths, with no console errors |

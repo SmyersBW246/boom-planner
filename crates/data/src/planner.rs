@@ -4,8 +4,8 @@
 //! The page hands over forecast hours as it downloads them (`add_hour`), then
 //! asks questions as JSON. A question that needs an hour not yet loaded is
 //! answered with {"need": hour}.
-use boom_core::route::{distance, EARTH_R};
-use boom_core::{Buffer, Column};
+use boom_core::route::{course, distance, EARTH_R};
+use boom_core::{Buffer, Column, Profile};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -14,7 +14,7 @@ use crate::session::{num, planned, pair, path, settings, Point, Res, Session};
 
 /// Longest distance between points on a route, m.
 const SPACING: f64 = 80_000.0;
-const MISSING: &str = "need this forecast hour";
+pub(crate) const MISSING: &str = "need this forecast hour";
 
 #[derive(Default)]
 pub struct Planner {
@@ -24,12 +24,14 @@ pub struct Planner {
     /// How many hours the forecast has, and when the first one is.
     count: usize,
     first: i64,
+    /// The chosen places, and the route through them.
+    stops: Vec<(f64, f64)>,
     route: Option<Session>,
 }
 
 impl Planner {
     pub const fn new() -> Self {
-        Self { terrain: None, hours: BTreeMap::new(), count: 0, first: 0, route: None }
+        Self { terrain: None, hours: BTreeMap::new(), count: 0, first: 0, stops: Vec::new(), route: None }
     }
 
     pub fn add_terrain(&mut self, b: &[u8]) -> Res<()> {
@@ -47,7 +49,7 @@ impl Planner {
         }
         let k = k as usize;
         if let Some(s) = &mut self.route {
-            for p in &mut s.points {
+            for p in s.points.iter_mut().chain(s.direct.iter_mut().flat_map(|d| d.points.iter_mut())) {
                 p.hours[k] = h.profile(p.pos.0, p.pos.1);
             }
         }
@@ -78,11 +80,13 @@ impl Planner {
                 }
                 self.hours.clear();
                 self.route = None;
+                self.stops.clear();
                 Ok(json!({}))
             }
             Some("path") => self.path(q),
             Some("field") => self.field(q),
             Some("compare") => self.compare(q),
+            Some("bend") => needs(self.bend(q)),
             _ => self.ask(q),
         }
     }
@@ -90,16 +94,24 @@ impl Planner {
     /// Passes a question to the route, turning "not loaded" into {"need": h}.
     fn ask(&self, q: &Value) -> Res<Value> {
         let s = self.route.as_ref().ok_or("no route chosen yet")?;
-        match s.ask(q) {
-            Err(e) if e.contains(MISSING) => {
-                let hour = e.rsplit(' ').next().and_then(|n| n.parse::<usize>().ok());
-                Ok(json!({ "need": hour.ok_or(e)? }))
-            }
-            r => r,
-        }
+        let s = if q["shortest"] == true { s.direct.as_deref().unwrap_or(s) } else { s };
+        needs(s.ask(q))
     }
 
-    /// Sets the route: two to six places as [latitude, longitude].
+    pub(crate) fn stops(&self) -> &[(f64, f64)] {
+        &self.stops
+    }
+
+    /// The air over a place, and the highest ground near it.
+    pub(crate) fn weather(&self, hour: usize, pos: (f64, f64)) -> Res<(Profile, f64)> {
+        if hour >= self.count { return Err("the forecast does not reach this time".into()); }
+        let h = self.hours.get(&hour).ok_or_else(|| format!("{MISSING} {hour}"))?;
+        if !covered(pos) { return Err("outside the area covered".into()); }
+        Ok((h.profile(pos.0, pos.1)?, highest(self.terrain.as_ref().ok_or("terrain is not loaded")?, pos, SPACING / 2.0)))
+    }
+
+    /// Sets the route: two to six places as [latitude, longitude], and for each
+    /// leg the turning points on the way, if the path is not the shortest.
     fn path(&mut self, q: &Value) -> Res<Value> {
         let stops: Vec<(f64, f64)> =
             q["stops"].as_array().ok_or("no route given")?.iter().map(pair).collect::<Res<_>>()?;
@@ -109,31 +121,63 @@ impl Planner {
         if stops.windows(2).any(|w| distance(w[0], w[1]) < 50_000.0) {
             return Err("two places on the route are less than 50 km apart".into());
         }
+        let mut bends: Vec<Vec<(f64, f64)>> = Vec::new();
+        if let Some(legs) = q["bends"].as_array() {
+            for l in legs {
+                bends.push(l.as_array().ok_or("bad turning points")?.iter().map(pair).collect::<Res<_>>()?);
+            }
+            if bends.len() != stops.len() - 1 || bends.iter().any(|l| l.len() > 8) {
+                return Err("bad turning points".into());
+            }
+        }
+        let mut s = self.build(&stops, &bends, 0..self.count)?;
+        if bends.iter().any(|l| !l.is_empty()) {
+            let d = self.build(&stops, &[], 0..self.count)?;
+            // Turning points far off the way would not be a sensible flight.
+            if s.length() > 1.3 * d.length() { return Err("bad turning points".into()); }
+            s.direct = Some(Box::new(d));
+        }
+        let line = |s: &Session| -> Vec<Value> { s.points.iter().map(|p| json!([p.pos.0, p.pos.1, p.ground])).collect() };
+        // Farthest a turning point sits from the shortest path.
+        let aside = stops.windows(2).zip(&bends).flat_map(|(w, l)| l.iter().map(|p| {
+            let off = (course(w[0], *p) - course(w[0], w[1])).to_radians();
+            ((distance(w[0], *p) / EARTH_R).sin() * off.sin()).asin().abs() * EARTH_R / 1000.0
+        })).fold(0.0, f64::max);
+        let out = json!({ "points": line(&s), "km": s.length() / 1000.0, "hours": self.count,
+            "shortest": s.direct.as_deref().map(line), "aside_km": aside });
+        self.route = Some(s);
+        self.stops = stops;
+        Ok(out)
+    }
+
+    /// A route through places and turning points, with the weather for some hours.
+    pub(crate) fn build(&self, places: &[(f64, f64)], bends: &[Vec<(f64, f64)>], hours: std::ops::Range<usize>) -> Res<Session> {
+        let mut stops = vec![places[0]];
+        for (k, p) in places[1..].iter().enumerate() {
+            stops.extend(bends.get(k).into_iter().flatten());
+            stops.push(*p);
+        }
+        if stops.windows(2).any(|w| distance(w[0], w[1]) < 20_000.0) { return Err("bad turning points".into()); }
         let terrain = self.terrain.as_ref().ok_or("terrain is not loaded")?;
         let longest = stops.windows(2).map(|w| distance(w[0], w[1])).fold(0.0, f64::max);
         let n = (longest / SPACING).ceil() as usize + 1;
-        let south = grid::NORTH - grid::STEP * (grid::ROWS - 1) as f64;
-        let east = grid::WEST + grid::STEP * (grid::COLS - 1) as f64;
         let half = longest / (n - 1) as f64 / 2.0;
         let mut points = Vec::new();
         for (pos, along, course) in path(&stops, n) {
-            if !(south..=grid::NORTH).contains(&pos.0) || !(grid::WEST..=east).contains(&pos.1) {
+            if !covered(pos) {
                 return Err("this route leaves the area covered (24 to 53 N, 126 to 66 W)".into());
             }
             let hours = (0..self.count)
                 .map(|k| match self.hours.get(&k) {
-                    Some(h) => h.profile(pos.0, pos.1),
+                    Some(h) if hours.contains(&k) => h.profile(pos.0, pos.1),
                     None => Err(format!("{MISSING} {k}")),
+                    _ => Err("outside the hours looked at".into()),
                 })
                 .collect();
             points.push(Point { pos, along, course, ground: highest(terrain, pos, half), hours });
         }
         let times = (0..self.count).map(|k| grid::stamp(self.first + 3600 * k as i64)).collect();
-        let s = Session { points, times };
-        let line: Vec<Value> = s.points.iter().map(|p| json!([p.pos.0, p.pos.1, p.ground])).collect();
-        let km = s.points[s.points.len() - 1].along / 1000.0;
-        self.route = Some(s);
-        Ok(json!({ "points": line, "km": km, "hours": self.count }))
+        Ok(Session { points, times, direct: None })
     }
 
     /// The limit at every grid point for one altitude and direction of flight.
@@ -166,6 +210,8 @@ impl Planner {
         for ft in q["altitudes"].as_array().ok_or("no altitudes")? {
             let mut one = q.clone();
             one["op"] = json!("flight");
+            // A bend suits one departure and altitude, so the comparison is always on the shortest path.
+            one["shortest"] = json!(true);
             one["alt_ft"] = ft.clone();
             // An altitude that cannot be flown is left blank, not hidden.
             rows.push(match self.ask(&one) {
@@ -185,6 +231,23 @@ impl Planner {
         let cruise = p.cruise_height(altitude).map_err(|e| e.to_string())?;
         let c = Column::new(&p, p.base(), cruise).map_err(|e| e.to_string())?;
         c.limit(heading, buffer).mach_buffered.ok_or("no limit".into())
+    }
+}
+
+fn covered(pos: (f64, f64)) -> bool {
+    let south = grid::NORTH - grid::STEP * (grid::ROWS - 1) as f64;
+    let east = grid::WEST + grid::STEP * (grid::COLS - 1) as f64;
+    (south..=grid::NORTH).contains(&pos.0) && (grid::WEST..=east).contains(&pos.1)
+}
+
+/// Turns "not loaded" into {"need": h}, so the page can fetch that hour and ask again.
+fn needs(r: Res<Value>) -> Res<Value> {
+    match r {
+        Err(e) if e.contains(MISSING) => {
+            let hour = e.rsplit(' ').next().and_then(|n| n.parse::<usize>().ok());
+            Ok(json!({ "need": hour.ok_or(e)? }))
+        }
+        r => r,
     }
 }
 

@@ -273,6 +273,64 @@ fn a_whole_flight_keeps_to_its_limits() {
     }
 }
 
+/// A strong jet stream about 200 km north of the route makes it worth bending
+/// that way eastbound.
+#[test]
+fn a_bent_path_is_faster_and_keeps_to_its_limits() {
+    let mut p = planner(0);
+    let row = (NORTH - 43.5) / STEP;
+    for k in 0..12 {
+        let mut h = hour(k, 0.0);
+        for r in 0..ROWS {
+            let jet = 95.0 * (-((r as f64 - row) / 3.0).powi(2)).exp() as f32;
+            for (n, c) in (0..LEVELS.len()).flat_map(|n| (0..COLS).map(move |c| (n, c))) {
+                h.data[field(n, 2) * CELLS + r * COLS + c] += jet * (1.0 - LEVELS[n] as f32 / 1000.0).max(0.0);
+            }
+        }
+        p.add_hour(&h.encode().unwrap()).unwrap();
+    }
+    let q = |op: &str| json!({ "op": op, "hour": 0, "alt_ft": 40e3, "signal_m": 91.4, "step_m": 100, "craft": concorde(), "fields_ft": [5434, 13],
+        "allowance": { "base": 0.01, "per_hour": 0.0002, "age_h": 3 } });
+    for stops in [json!([DEN, JFK]), json!([JFK, DEN]), json!([DEN, ATL, JFK])] {
+        ask(&mut p, json!({ "op": "path", "stops": stops }));
+        let short = ask(&mut p, q("flight"));
+        let b = ask(&mut p, q("bend"));
+        assert!(b["error"].is_null(), "{}", b["error"]);
+        let v = |x: &Value| x.as_f64().unwrap();
+        assert_eq!(b["minutes_direct"], short["minutes"]);
+        if b["bends"].is_null() { continue; }
+        assert!(v(&b["minutes"]) < v(&short["minutes"]) - 0.9 && v(&b["sharpest_turn"]) <= 30.0);
+        let line = ask(&mut p, json!({ "op": "path", "stops": stops, "bends": b["bends"] }));
+        assert!(v(&line["aside_km"]) > 10.0 && line["shortest"].is_array());
+        let f = ask(&mut p, q("flight"));
+        // The same answer when flown, with the shortest path and the airliner unchanged beside it.
+        assert!((v(&f["minutes"]) - v(&b["minutes"])).abs() < 0.02);
+        assert_eq!(f["shortest"]["minutes"], short["minutes"]);
+        assert_eq!(f["minutes_airliner"], short["minutes_airliner"]);
+        for r in f["points"].as_array().unwrap() {
+            assert!(v(&r["flown"]) <= 1.0 || v(&r["flown"]) <= v(&r["planned"]) + 1e-3, "{} over {}", r["flown"], r["planned"]);
+        }
+        // The comparison stays on the shortest path.
+        let mut c = q("compare");
+        c["altitudes"] = json!([40e3]);
+        let c = ask(&mut p, c);
+        assert!((v(&c["rows"][0]["minutes"]) - v(&short["minutes"])).abs() < 0.5);
+    }
+    // At least one of them has something to gain, so the checks above ran.
+    ask(&mut p, json!({ "op": "path", "stops": [DEN, JFK] }));
+    let (out, back) = (ask(&mut p, q("bend")), { ask(&mut p, json!({ "op": "path", "stops": [JFK, DEN] })); ask(&mut p, q("bend")) });
+    assert!(out["bends"].is_array() || back["bends"].is_array());
+}
+
+#[test]
+fn bad_turning_points_are_refused() {
+    let mut p = planner(1);
+    for bends in [json!([]), json!([[[40.0, -90.0]], []]), json!([[[30.0, -120.0]]]), json!([[DEN]]), json!([["x"]])] {
+        let r = ask(&mut p, json!({ "op": "path", "stops": [DEN, JFK], "bends": bends }));
+        assert!(r["error"].is_string(), "{bends} was taken");
+    }
+}
+
 /// With an allowance for the forecast, no point is flown above the limit less
 /// the allowance for its hour, and the map shows the same number.
 #[test]

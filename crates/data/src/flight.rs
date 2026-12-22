@@ -36,10 +36,10 @@ pub(crate) const PHASES: [&str; 8] =
     ["takeoff", "climb", "subsonic", "accelerate", "supersonic", "slow", "descent", "landing"];
 
 #[derive(Clone, Copy)]
-struct Craft {
+pub(crate) struct Craft {
     /// Fastest Mach number, and the one flown where no quiet supersonic speed exists.
-    top: f64,
-    subsonic: f64,
+    pub(crate) top: f64,
+    pub(crate) subsonic: f64,
     ceiling: f64,
     takeoff: f64,
     landing: f64,
@@ -55,7 +55,7 @@ const AIRLINER: Craft = Craft {
 const AIRLINER_CRUISE: f64 = 37_000.0 * FT;
 
 impl Craft {
-    fn read(q: &Value) -> Res<Self> {
+    pub(crate) fn read(q: &Value) -> Res<Self> {
         let get = |k: &str, lo: f64, hi: f64| -> Res<f64> {
             let v = num(q, k)?;
             if (lo..=hi).contains(&v) { Ok(v) } else { Err(format!("{k} must be between {lo} and {hi}")) }
@@ -110,6 +110,11 @@ impl Limits<'_> {
     fn planned(&mut self, i: usize, t: f64) -> Res<f64> {
         Ok(planned(&self.at(i, t)?.0, self.set.care(self.hour(t))).unwrap_or(0.0))
     }
+}
+
+fn plan(plane: &Plane, steps: &[Step]) -> Value {
+    let path: Vec<_> = steps.iter().map(|s| Moment { t: s.t, h: s.h, mach: s.mach }).collect();
+    plane.plan(&path, &steps.iter().map(|s| s.phase).collect::<Vec<_>>(), &PHASES, &STEADY)
 }
 
 struct Step { t: f64, x: f64, h: f64, mach: f64, cas: f64, gs: f64, phase: usize }
@@ -240,7 +245,24 @@ impl Session {
         Ok(out)
     }
 
-    /// The whole flight, takeoff to landing, and an ordinary airliner's on the same path.
+    /// Minutes from takeoff to landing, and whether the engines and the fuel allow the
+    /// flight, true when that is not known. The search for a faster path asks this often.
+    pub(crate) fn score(&self, q: &Value) -> Res<(f64, bool)> {
+        let craft = Craft::read(&q["craft"])?;
+        let mut set = settings(q)?;
+        (set.top, set.subsonic) = (craft.top, craft.subsonic);
+        if set.altitude > craft.ceiling + 1.0 { return Err("this aircraft cannot fly that high".into()); }
+        let fields = [0, 1].map(|k| q["fields_ft"][k].as_f64().map(|f| f * FT));
+        let mut lim = Limits { s: self, set: &set, depart: num(q, "hour")?.max(0.0), known: HashMap::new() };
+        let steps = self.march(&craft, set.altitude, fields, &mut lim)?;
+        let ok = match &q["craft"]["fuel"] {
+            Value::Null => true,
+            f => { let p = plan(&Plane::read(f)?, &steps); p["holds"] == true && p["enough"] == true }
+        };
+        Ok((steps[steps.len() - 1].t / 60.0, ok))
+    }
+
+    /// The whole flight, takeoff to landing, and an ordinary airliner's on the shortest path.
     pub(crate) fn flight(&self, q: &Value) -> Res<Value> {
         let craft = Craft::read(&q["craft"])?;
         let mut set = settings(q)?;
@@ -254,23 +276,32 @@ impl Session {
         let depart = num(q, "hour")?.max(0.0);
         let mut lim = Limits { s: self, set: &set, depart, known: HashMap::new() };
         let steps = self.march(&craft, set.altitude, fields, &mut lim)?;
+        // Others fly the shortest path, so a bend cannot make this flight look better than it is.
+        let direct = self.direct.as_deref().unwrap_or(self);
+        let mut short = Limits { s: direct, set: &set, depart, known: HashMap::new() };
         let fuel = match &q["craft"]["fuel"] {
             Value::Null => Value::Null,
             f => {
                 let plane = Plane::read(f)?;
-                let plan = |steps: &[Step]| {
-                    let path: Vec<_> = steps.iter().map(|s| Moment { t: s.t, h: s.h, mach: s.mach }).collect();
-                    plane.plan(&path, &steps.iter().map(|s| s.phase).collect::<Vec<_>>(), &PHASES, &STEADY)
-                };
-                let mut out = plan(&steps);
-                // The same aircraft on the same path, never passing the speed of sound, at the
+                let mut out = plan(&plane, &steps);
+                // The same aircraft on the shortest path, never passing the speed of sound, at the
                 // height that suits it best.
                 let slow = Craft { top: craft.subsonic, ..craft };
-                out["subsonic_only_kg"] = plan(&self.march(&slow, plane.slow_height(craft.subsonic).min(craft.ceiling), fields, &mut lim)?)["used_kg"].clone();
+                out["subsonic_only_kg"] = plan(&plane, &direct.march(&slow, plane.slow_height(craft.subsonic).min(craft.ceiling), fields, &mut short)?)["used_kg"].clone();
                 out
             }
         };
-        let base = self.march(&AIRLINER, AIRLINER_CRUISE, fields, &mut lim)?;
+        // The same flight on the shortest path, to show what the bend is worth.
+        let shortest = match self.direct {
+            None => Value::Null,
+            Some(_) => {
+                let steps = direct.march(&craft, set.altitude, fields, &mut short)?;
+                let fuel = match &q["craft"]["fuel"] { Value::Null => Value::Null, f => plan(&Plane::read(f)?, &steps) };
+                json!({ "km": direct.length() / 1000.0, "minutes": steps[steps.len() - 1].t / 60.0,
+                    "holds": fuel["holds"], "enough": fuel["enough"], "used_kg": fuel["used_kg"] })
+            }
+        };
+        let base = direct.march(&AIRLINER, AIRLINER_CRUISE, fields, &mut short)?;
         let total = self.points[self.points.len() - 1].along;
         let end = steps[steps.len() - 1].t;
 
@@ -317,7 +348,7 @@ impl Session {
             "km": total / 1000.0, "minutes": end / 60.0, "minutes_airliner": base[base.len() - 1].t / 60.0,
             "supersonic_share": quick / total, "times_supersonic": times,
             "top_mach": steps.iter().map(|s| s.mach).fold(0.0, f64::max),
-            "depart": self.times.get(depart.round() as usize), "phases": phases, "points": rows, "trace": trace, "fuel": fuel,
+            "depart": self.times.get(depart.round() as usize), "phases": phases, "points": rows, "trace": trace, "fuel": fuel, "shortest": shortest,
         }))
     }
 }
