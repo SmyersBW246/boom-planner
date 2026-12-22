@@ -16,3 +16,4 @@
 | 2026-12-21 | Ranges on the long-run shares come from leaving out one year at a time | Weather in neighbouring weeks is related, so counting every launch as independent would make the range too narrow |
 | 2026-12-21 | The physics can give a limit for a climbing or descending path, tested by tracing sound all round the shock cone | The flight scenario needs it, and the page was wrong to say climbing below the limit can put a boom on the ground |
 | 2026-12-21 | The safety margin applies in every direction the sound spreads, not only straight ahead | Without it some limits were up to 0.023 Mach too high |
+| 2026-12-21 | One forecast allowance for all heights and places, growing in a straight line with the hours ahead | The 95% mark was 0.027 to 0.028 Mach at 35,000, 45,000 and 55,000 ft. Set without one station and tried on it, the allowance covered 93% or more every time |

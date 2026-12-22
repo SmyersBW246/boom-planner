@@ -5,7 +5,9 @@ import * as sky from './sky.js';
 import * as chart from './charts.js';
 import { MAP, YEAR, FAINT, FORECAST, SAVED, SAVED_AT } from 'data';
 
-const MISS = FORECAST.abs_p95;
+// How much too fast a forecast limit may be, 95% of the time. A weather run is
+// up to 10 hours old by the time it can be downloaded, so that is added.
+const missAt = minutes => FORECAST.margin.base + FORECAST.margin.per_hour * (10 + Math.max(0, (+date(route.depart) + minutes * 6e4 - loaded.at) / 36e5));
 const s = { from: 'DEN', to: 'JFK', hour: 0, alt: 45000, signal: 91.4, i: -1, mach: null };
 let loaded = null;   // { a, b, at, live, times }
 let route, spot, place, job = 0;
@@ -71,8 +73,8 @@ function newPlace() {
     $('ground').textContent = `That is ${int(kt)} knots (${int(kt * 1.15078)} mph) over the ground. ` + (w < 5 ? 'There is almost no wind along your path.'
       : l.headwind_kt < 0 ? `${article(w)} ${int(w)} knot tailwind already carries you, which leaves less room to go faster.`
         : `${article(w)} ${int(w)} knot headwind slows you over the ground, which lets you fly a higher Mach number.`);
-    const hold = l.buffered - MISS;
-    $('careful').textContent = `Forecasts usually miss by up to ${MISS.toFixed(2)} Mach, so a careful pilot would ${hold > 1 ? `hold ${mach(hold)}` : 'stay below Mach 1 here'}. The physical edge, with no safety margin, is ${mach(l.offtrack)}.`;
+    const miss = missAt(p.minutes), hold = l.buffered - miss;
+    $('careful').textContent = `This forecast could be ${miss.toFixed(2)} Mach too fast. To allow for that, ${hold > 1 ? `hold ${mach(hold)}` : 'stay below Mach 1 here'}. The physical edge, with no safety margin, is ${mach(l.offtrack)}.`;
   } else {
     $('headline').innerHTML = `${here} you have to stay <b>below Mach 1</b> because no supersonic speed keeps the boom off the ground`;
     $('ground').textContent = 'The air below carries sound too slowly for this height and direction. Try another altitude, time or direction.';
@@ -139,7 +141,7 @@ function drawTrip() {
   const end = route.points.length - 1;
   const mid = towns.filter(t => t.i > 1 && t.i < end - 1);
   chart.map(route, s.i, names, pick);
-  chart.strip(route, s.i, [{ i: 0, name: names[0] }, ...mid, { i: end, name: names[1] }], pick);
+  chart.strip(route, s.i, [{ i: 0, name: names[0] }, ...mid, { i: end, name: names[1] }], pick, missAt);
 }
 
 function drawWhy() {
@@ -231,7 +233,7 @@ $('station').innerHTML = '<option value="all">the whole Denver to New York route
 $('station').value = 'all';
 $('station').onchange = drawYear;
 $('faint-say').textContent = `In 2012 NASA flew an F-18 near its own boom limit over California. For ${FAINT.passes.length} passes I compared NASA's published limit with mine, using that day's weather balloons. The typical difference is ${FAINT.rms.toFixed(3)} Mach. NASA's limits hardly changed over those days, so this shows the level is right, not that every small swing is caught.`;
-$('fc-say').textContent = `For ${int(FORECAST.soundings)} balloon flights I compared the limit from the forecast with the limit from the balloon. 95% were within ${MISS.toFixed(2)} Mach. These were short forecasts, so a flight many hours away will miss by more.`;
+$('fc-say').textContent = `I compared limits from old forecasts with limits from ${int(FORECAST.balloons)} balloon flights, 2021 to 2026. A day ahead, 95% of forecast limits were less than ${(FORECAST.margin.base + 24 * FORECAST.margin.per_hour).toFixed(3)} Mach too fast. Three days ahead that grows to ${(FORECAST.margin.base + 72 * FORECAST.margin.per_hour).toFixed(3)}. Each bar holds 90% of the comparisons.`;
 
 function fixed() { drawYear(); chart.faint(); chart.forecast(); }
 let wide = innerWidth;

@@ -19,7 +19,8 @@ Air is colder at cruise altitude than near the ground, and sound travels faster 
 | Difference from the threshold NASA worked out for 31 test passes in 2012 | 0.006 Mach typical, 0.015 at worst |
 | Boom from a jet like Concorde at Mach 1.25, 45,000 ft over New York in the saved forecast | 2.1 lb/ft² along a strip 48 miles wide |
 | Boom pressure here against two worked examples from NASA | within 5% below an SR-71, 10% lower off to the side of a B-58 |
-| Limit from a forecast against the limit from a balloon | within 0.03 Mach 95% of the time |
+| Limit from a forecast against the limit from a balloon, 2021 to 2026 | 95% of limits are less than 0.025 Mach too fast a day ahead, and 0.034 three days ahead |
+| How often the boom would still land at the limit shown | 5% in the first 12 hours, 14% at 60 to 72 hours. Under 1% after taking off the forecast allowance |
 
 NASA's threshold in that comparison was also calculated from weather, so it checks the formula and does not prove what people on the ground would hear.
 

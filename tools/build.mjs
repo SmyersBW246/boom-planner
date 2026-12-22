@@ -6,11 +6,6 @@ const json = p => JSON.parse(fs.readFileSync(p, 'utf8'));
 const b64 = p => fs.readFileSync(p).toString('base64');
 const year = json('results/years.json');
 const fc = json('results/forecast.json');
-const bins = {};
-for (const [f, b] of fc.pairs) {
-  const k = Math.max(-10, Math.min(10, Math.round((f - b) / 0.005)));
-  bins[k] = (bins[k] || 0) + 1;
-}
 const SAVED_AT = '2026-12-21T23:45:00Z'; // when data/sample/den-jfk.json was downloaded
 const saved = json('data/sample/den-jfk.json');
 const data = {
@@ -18,7 +13,7 @@ const data = {
   MAP: json('site/data/map.json'),
   YEAR: year,
   FAINT: { rms: json('results/faint.json').rms, passes: json('results/faint.json').passes.map(p => [p.flight, p.published, p.ours]) },
-  FORECAST: { soundings: fc.soundings, ...fc.limit, bins },
+  FORECAST: { balloons: fc.balloons, runs: fc.runs, margin: fc.margin, leads: fc.leads },
   SAVED: saved,
   SAVED_AT: SAVED_AT,
 };

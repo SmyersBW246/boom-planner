@@ -84,25 +84,27 @@ export function map(route, at, names, pick) {
   };
 }
 
-export function strip(route, at, towns, pick) {
+export function strip(route, at, towns, pick, missAt) {
   const W = width('strip'), H = 290, L = 44, R = W - 16, T = 34, B = H - 46;
   const P = route.points, miles = 0.621371;
   const lim = P.map(p => p.limit.buffered);
   const hi = Math.max(1.12, ...P.map(p => p.limit.offtrack)) + 0.02;
-  const lo = Math.min(1, ...lim.map(m => m ?? 1), ...P.map(p => p.limit.offtrack)) - 0.02;
+  const safe = P.map((p, i) => lim[i] == null ? null : lim[i] - missAt(p.minutes));
+  const lo = Math.min(1, ...safe.map(m => m ?? 1), ...P.map(p => p.limit.offtrack)) - 0.02;
   const X = scale(0, route.km, L, R), Y = scale(lo, hi, B, T);
   let b = '';
   for (const t of ticks(lo, hi, hi - lo > 0.22 ? 0.1 : 0.05)) b += rule(L, Y(t), R, Y(t)) + text(L - 8, Y(t) + 4, t.toFixed(2), 'text-anchor="end"');
   b += text(0, 14, 'Speed limit along the way, Mach', '');
   b += `<path d="${line(P.map(p => [X(p.km), Y(p.limit.offtrack)]))}" fill="none" stroke="#4d5b7c" stroke-width="1.5" stroke-dasharray="2 4"/>`;
-  let run = [];
+  let run = [], low = [];
   const flush = () => {
     if (run.length) {
-      b += `<path d="${line(run)}L${run.at(-1)[0]} ${B}L${run[0][0]} ${B}Z" fill="#1f6fd6" opacity=".12"/><path d="${line(run)}" fill="none" stroke="#1f6fd6" stroke-width="2.5" stroke-linejoin="round"/>`;
+      b += `<path d="${line(run)}L${run.at(-1)[0]} ${B}L${run[0][0]} ${B}Z" fill="#1f6fd6" opacity=".1"/><path d="${line(run)}L${low.reverse().map(q => q.join(' ')).join('L')}Z" fill="#1f6fd6" opacity=".28"/><path d="${line(run)}" fill="none" stroke="#1f6fd6" stroke-width="2.5" stroke-linejoin="round"/>`;
     }
     run = [];
+    low = [];
   };
-  P.forEach((p, i) => { if (lim[i] == null) flush(); else run.push([X(p.km), Y(lim[i])]); });
+  P.forEach((p, i) => { if (lim[i] == null) flush(); else { run.push([X(p.km), Y(lim[i])]); low.push([X(p.km), Y(safe[i])]); } });
   flush();
   let edge = -Infinity;
   const endAt = R + 2 - towns.at(-1).name.length * 7.6;
@@ -117,12 +119,12 @@ export function strip(route, at, towns, pick) {
   const x = X(P[at].km), y = lim[at] == null ? B : Y(lim[at]);
   b += rule(x, T - 6, x, B).replace('class="grid"', 'stroke="#0d1b3e" stroke-width="1.5"') + `<circle class="plane" cx="${x}" cy="${y}" r="9" fill="#1f6fd6" stroke="#fff" stroke-width="3"/><rect x="${x - 22}" y="${T - 10}" width="44" height="${B - T + 20}" fill="transparent"/></g>`;
   const key = 'M0 0h22';
-  b += `<g transform="translate(${L},${H - 6})"><path d="${key}" stroke="#1f6fd6" stroke-width="2.5"/>${text(28, 4, 'Quiet limit')}<g transform="translate(116,0)"><path d="${key}" stroke="#4d5b7c" stroke-width="1.5" stroke-dasharray="2 4"/>${text(28, 4, 'Edge with no margin')}</g></g>`;
+  b += `<g transform="translate(${L},${H - 6})"><path d="${key}" stroke="#1f6fd6" stroke-width="2.5"/>${text(28, 4, 'Quiet limit')}<g transform="translate(114,0)"><rect y="-6" width="22" height="12" fill="#1f6fd6" opacity=".38"/>${text(28, 4, W < 480 ? 'Forecast' : 'Forecast allowance')}</g><g transform="translate(${W < 480 ? 212 : 284},0)"><path d="${key}" stroke="#4d5b7c" stroke-width="1.5" stroke-dasharray="2 4"/>${text(28, 4, W < 480 ? 'Edge' : 'Edge with no margin')}</g></g>`;
   const had = document.activeElement?.closest?.('#strip');
   const index = px => closest(P.map((_, j) => j), j => Math.abs(X(P[j].km) - px));
   const svg = put('strip', W, H, b, 'Speed limit along the route', px => {
     const p = P[index(px)], m = p.limit.buffered;
-    return { say: `${int(p.km * miles)} miles, ${span(p.minutes)} after departure\n${m > 1 ? 'Limit ' + mach(m) : 'No quiet supersonic speed'}\nEdge ${mach(p.limit.offtrack)}`, mark: rule(X(p.km), T, X(p.km), B) };
+    return { say: `${int(p.km * miles)} miles, ${span(p.minutes)} after departure\n${m > 1 ? `Limit ${mach(m)}\n${safe[index(px)] > 1 ? mach(safe[index(px)]) : 'Below Mach 1'} to allow for the forecast` : 'No quiet supersonic speed'}\nEdge ${mach(p.limit.offtrack)}`, mark: rule(X(p.km), T, X(p.km), B) };
   });
   svg.setAttribute('role', 'group');
   const go = e => { const r = svg.getBoundingClientRect(); pick(index((e.clientX - r.left) * W / r.width)); };
@@ -265,7 +267,7 @@ export function faint() {
   let b = '';
   for (const t of ticks(lo, hi, 0.02)) b += rule(L, Y(t), R, Y(t)) + text(L - 8, Y(t) + 4, t.toFixed(2), 'text-anchor="end"') + (Math.round(t * 50) % 2 && W < 420 ? '' : text(X(t), B + 18, t.toFixed(2), 'text-anchor="middle"'));
   b += `<path d="M${L} ${B}L${R} ${T}" stroke="#4d5b7c" stroke-width="1.5" stroke-dasharray="2 4"/>`;
-  b += text(0, 12, 'This tool, Mach') + text(R, H - 3, 'NASA, Mach', 'text-anchor="end"') + text(X(hi - 0.008), Y(hi - 0.008) + 30, 'Perfect match', 'text-anchor="middle"');
+  b += text(0, 12, 'This tool, Mach') + text(R, H - 3, 'NASA, Mach', 'text-anchor="end"') + text(X(hi - 0.008), Y(hi - 0.008) + 34, 'Perfect match');
   for (const p of FAINT.passes) b += `<circle cx="${X(p[1])}" cy="${Y(p[2])}" r="5" fill="#1f6fd6" stroke="#f2f6fc" stroke-width="1.5"/>`;
   put('faint', W, H, b, 'NASA threshold Mach against this tool for 31 passes', (x, y) => {
     const p = closest(FAINT.passes, q => Math.hypot(X(q[1]) - x, Y(q[2]) - y));
@@ -275,20 +277,21 @@ export function faint() {
 }
 
 export function forecast() {
-  const W = Math.min(520, width('fc')), H = 320, L = 8, R = W - 8, T = 24, B = H - 38;
-  const total = Object.values(FORECAST.bins).reduce((a, b) => a + b, 0);
-  const most = Math.max(...Object.values(FORECAST.bins));
-  const X = scale(-10.6, 10.6, L, R), Y = scale(0, most, B, T + 14), bar = X(1) - X(0) - 2;
-  let b = rule(L, B, R, B);
-  for (let k = -10; k <= 10; k++) {
-    const n = FORECAST.bins[k] || 0, h = B - Y(n), r = Math.min(4, h);
-    b += `<path d="M${X(k) - bar / 2} ${B}v${r - h}q0-${r} ${r}-${r}h${bar - 2 * r}q${r} 0 ${r} ${r}v${h - r}Z" fill="${Math.abs(k) <= 5 ? '#1f6fd6' : '#9cc3f5'}"/>`;
+  const W = Math.min(520, width('fc')), H = 320, L = 48, R = W - 8, T = 30, B = H - 46;
+  const D = FORECAST.leads, X = scale(0, 72, L, R), Y = scale(-0.04, 0.04, B, T), { base, per_hour } = FORECAST.margin;
+  const signed = m => (Math.abs(m) < 0.0005 ? '0' : (m > 0 ? '+' : '\u2212') + Math.abs(m).toFixed(3));
+  let b = '';
+  for (const t of [-0.04, -0.02, 0, 0.02, 0.04]) b += rule(L, Y(t), R, Y(t)) + text(L - 8, Y(t) + 4, t ? signed(t).slice(0, -1) : '0', 'text-anchor="end"');
+  for (const d of D) {
+    const x = X(d.from_h + 6), w = Math.min(24, X(12) - X(0) - 6);
+    b += `<rect x="${x - w / 2}" y="${Y(d.p95)}" width="${w}" height="${Y(d.p5) - Y(d.p95)}" rx="4" fill="#9cc3f5"/><path d="M${x - w / 2} ${Y(d.p50)}h${w}" stroke="#1f6fd6" stroke-width="2.5"/>`;
   }
-  for (const k of [-8, -4, 0, 4, 8]) b += text(X(k), B + 18, k ? (k > 0 ? '+' : '−') + Math.abs(k * 0.005).toFixed(2) : '0', 'text-anchor="middle"');
-  b += text(0, 12, 'How often') + text(R, H - 3, 'Forecast limit minus balloon limit, Mach', 'text-anchor="end"');
-  put('fc', W, H, b, 'How far forecast limits were from balloon limits', x => {
-    const k = Math.max(-10, Math.min(10, Math.round((x - X(0)) / (X(1) - X(0)))));
-    const n = FORECAST.bins[k] || 0, m = k * 0.005;
-    return { say: `${Math.abs(k) === 10 ? 'Beyond' : 'About'} ${m > 0 ? '+' : ''}${m.toFixed(3)} Mach\n${(100 * n / total).toFixed(1)}% of comparisons`, mark: '' };
+  b += `<path d="M${X(0)} ${Y(base)}L${X(72)} ${Y(base + 72 * per_hour)}" stroke="#0d1b3e" stroke-width="2" fill="none"/>`;
+  for (const h of [0, 24, 48, 72]) b += text(X(h), B + 18, h, h === 72 ? 'text-anchor="end"' : 'text-anchor="middle"');
+  b += text(0, 12, 'Forecast limit minus balloon limit, Mach') + text(R, H - 6, 'Hours ahead', 'text-anchor="end"');
+  b += text(X(1), Y(0.0355), 'Allowance used here');
+  put('fc', W, H, b, 'How far forecast limits were from balloon limits, by hours ahead', x => {
+    const d = D[Math.max(0, Math.min(5, Math.floor((x - L) / (X(12) - L))))];
+    return { say: `${d.from_h} to ${d.from_h + 12} hours ahead\n90% between ${signed(d.p5)} and ${signed(d.p95)}\nMiddle ${signed(d.p50)}\n${int(d.n)} comparisons`, mark: '' };
   });
 }

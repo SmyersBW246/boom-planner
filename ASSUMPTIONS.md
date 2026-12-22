@@ -17,3 +17,4 @@ Things the results depend on that are not measured here.
 13. **Turbulence is left out of the pressure too.** On a real day it makes some booms sharper and louder than the figure shown and others softer.
 14. **Balloon station heights** missing from some older files are filled in from the station's other flights.
 15. **Old forecasts are kept with 13 of the 21 height levels.** Dropping the same levels from full forecasts moves the limit by 0.004 Mach rms at 35,000 and 45,000 ft and 0.005 at 55,000 ft.
+16. **Forecast allowance.** The page takes 0.0207 Mach plus 0.00019 for each hour ahead off the limit. 95% of forecast limits were no further above the balloon's limit than that. The page adds 10 hours to the time ahead, because a weather run is up to about 10 hours old when it can be downloaded. The allowance covers the forecast only. The signal length and the 0.006 Mach gap to NASA's limits are separate.

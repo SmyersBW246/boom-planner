@@ -323,67 +323,149 @@ pub fn thin(files: &[String]) -> Res<()> {
     Ok(())
 }
 
-pub fn forecast(dir: &str, out: &str) -> Res<()> {
-    let cache = format!("{dir}/forecast");
-    std::fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
-    let p_top = standard(CRUISE).p;
-    let (mut diff, mut theory) = (Vec::new(), Vec::new());
-    let mut pairs = Vec::new();
-    let mut by: BTreeMap<String, Vec<f64>> = BTreeMap::new();
-    let mut soundings = 0;
-    for (id, name, ..) in STATIONS {
-        let text = read(&format!("{dir}/USM000{id}-data.txt"))?;
-        let head = text.lines().next().unwrap_or("");
-        let coord = |a: usize| head.get(a..).and_then(|s| s.split_whitespace().next()).and_then(|s| s.parse::<f64>().ok());
-        let (lat, lon) = (coord(55).ok_or("no latitude")? / 1e4, coord(63).ok_or("no longitude")? / 1e4);
-        let balloons = igra::parse(&text, p_top);
-        for month in [1, 4, 7, 10] {
-            let path = format!("{cache}/{id}-{month:02}.json");
-            let body = match std::fs::read_to_string(&path) {
-                Ok(b) => b,
-                Err(_) => {
-                    let b = fetch(&format!("https://historical-forecast-api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&models=gfs_global&wind_speed_unit=ms&start_date=2026-{month:02}-05&end_date=2026-{month:02}-18&hourly={}", openmeteo::variables()))?;
-                    openmeteo::parse(&b)?; // refuse to save an error reply
-                    std::fs::write(&path, &b).map_err(|e| e.to_string())?;
-                    b
-                }
-            };
-            let place = openmeteo::parse(&body)?.remove(0);
-            for s in balloons.iter().filter(|s| s.month == month && s.hour % 12 == 0) {
-                let Ok(b) = &s.profile else { continue };
-                let t = format!("2026-{:02}-{:02}T{:02}:00", s.month, s.day, s.hour);
-                let Some(k) = place.times.iter().position(|x| *x == t) else { continue };
-                let Ok(f) = &place.hours[k] else { continue };
-                let ground = b.base().max(f.base());
-                soundings += 1;
-                for h in [0.0, 90.0, 180.0, 270.0] {
-                    let (Some(x), Some(y)) = (limit(f, ground, CRUISE, h), limit(b, ground, CRUISE, h)) else { continue };
-                    theory.push(x.mach_cutoff - y.mach_cutoff);
-                    if let (Some(x), Some(y)) = (x.mach_buffered, y.mach_buffered) {
-                        diff.push(x - y);
-                        by.entry(name.into()).or_default().push(x - y);
-                        by.entry(format!("month {month:02}")).or_default().push(x - y);
-                        pairs.push(json!([(x * 1000.).round() / 1000., (y * 1000.).round() / 1000.]));
+/// One forecast limit and what a balloon then found. 0 means no quiet speed.
+struct Case {
+    /// Hours from the start of the forecast run; `None` for the archive that
+    /// joins the first hours of each run.
+    lead: Option<usize>,
+    station: usize,
+    day: i64,
+    hour: u32,
+    alt_ft: f64,
+    forecast: f64,
+    balloon: f64,
+    /// The balloon's edge with no margin: above it the boom lands.
+    edge: f64,
+}
+
+const ALTS: [f64; 3] = [35_000.0, 45_000.0, 55_000.0];
+
+/// Every balloon that matches a downloaded forecast hour.
+fn cases(dir: &str) -> Res<Vec<Case>> {
+    let mut files: Vec<(bool, Vec<openmeteo::Place>)> = Vec::new();
+    for e in std::fs::read_dir(format!("{dir}/forecast")).map_err(|e| e.to_string())? {
+        let path = e.map_err(|e| e.to_string())?.path();
+        let run = path.file_name().is_some_and(|n| n.to_string_lossy().starts_with("run"));
+        let text = read(&path.to_string_lossy())?;
+        files.push((run, if run { openmeteo::parse_archived(&text)? } else { openmeteo::parse(&text)? }));
+    }
+    let files = &files;
+    let done: Vec<Res<Vec<Case>>> = std::thread::scope(|sc| {
+        let jobs: Vec<_> = STATIONS.iter().enumerate().map(|(station, (id, ..))| sc.spawn(move || {
+            let text = read(&format!("{dir}/USM000{id}-data.txt"))?;
+            let text = &text[text.find(&format!("#USM000{id} 2021")).ok_or("no 2021 balloons")?..];
+            let mut out = Vec::new();
+            for alt_ft in ALTS {
+                let balloons: BTreeMap<String, _> = igra::parse(text, standard(alt_ft * FT).p).into_iter()
+                    .map(|s| (format!("{}-{:02}-{:02}T{:02}:00", s.year, s.month, s.day, s.hour), s)).collect();
+                for (run, places) in files {
+                    let place = &places[station];
+                    for (k, t) in place.times.iter().enumerate() {
+                        let (Some(s), Ok(f)) = (balloons.get(t), &place.hours[k]) else { continue };
+                        let Ok(b) = &s.profile else { continue };
+                        let ground = b.base().max(f.base());
+                        for heading in [0.0, 90.0, 180.0, 270.0] {
+                            let (Some(x), Some(y)) = (limit(f, ground, alt_ft * FT, heading), limit(b, ground, alt_ft * FT, heading)) else { continue };
+                            out.push(Case {
+                                lead: run.then_some(k), station, day: day_number(s.year, s.month, s.day), hour: s.hour, alt_ft,
+                                forecast: x.mach_buffered.unwrap_or(0.0), balloon: y.mach_buffered.unwrap_or(0.0), edge: y.mach_offtrack,
+                            });
+                        }
                     }
                 }
             }
+            Ok(out)
+        })).collect();
+        jobs.into_iter().map(|j| j.join().unwrap()).collect()
+    });
+    let mut all = Vec::new();
+    for d in done { all.extend(d?); }
+    Ok(all)
+}
+
+/// How far the forecast was too fast. A balloon with no quiet speed at all
+/// counts as a miss of a full Mach number, so it always exceeds the margin.
+fn miss(c: &Case) -> f64 {
+    if c.balloon > 0.0 { c.forecast - c.balloon } else { 1.0 }
+}
+
+/// Margin `base + per_hour * lead` that 95% of misses stay under, by the
+/// usual quantile-regression loss.
+fn margin(rows: &[(f64, f64)]) -> (f64, f64) {
+    let loss = |a: f64, b: f64| rows.iter().map(|&(l, m)| { let r = m - a - b * l; if r > 0.0 { 0.95 * r } else { -0.05 * r } }).sum::<f64>();
+    (0..=60).map(|k| {
+        let b = k as f64 * 1e-5;
+        let mut r: Vec<f64> = rows.iter().map(|(l, m)| m - b * l).collect();
+        r.sort_by(f64::total_cmp);
+        (quantile(&r, 0.95), b)
+    }).min_by(|x, y| loss(x.0, x.1).total_cmp(&loss(y.0, y.1))).unwrap_or((0.0, 0.0))
+}
+
+/// Forecast limits against balloon limits, by hours ahead. Only cases where
+/// the forecast offered a quiet speed above Mach 1 count.
+pub fn forecast(dir: &str, out: &str) -> Res<()> {
+    let all = cases(dir)?;
+    let offered: Vec<&Case> = all.iter().filter(|c| c.forecast > 1.0).collect();
+    let runs: Vec<&Case> = offered.iter().copied().filter(|c| c.lead.is_some()).collect();
+    let past: Vec<&Case> = offered.iter().copied().filter(|c| c.lead.is_none()).collect();
+    // Runs start 8 days apart and last 3, so the start day is unique per run.
+    let start = |c: &Case| (c.day * 24 + c.hour as i64 - c.lead.unwrap_or(0) as i64).div_euclid(24);
+    let mut starts: Vec<i64> = runs.iter().map(|c| start(c)).collect();
+    starts.sort();
+    starts.dedup();
+    if starts.len() < 4 {
+        return Err("too few forecasts downloaded".into());
+    }
+    let rows = |keep: &dyn Fn(&Case) -> bool| -> Vec<(f64, f64)> { runs.iter().filter(|c| keep(c)).map(|c| (c.lead.unwrap_or(0) as f64, miss(c))).collect() };
+    let under = |r: &[(f64, f64)], (a, b): (f64, f64)| r.iter().filter(|(l, m)| *m <= a + b * l).count() as f64 / r.len() as f64;
+    let fit = margin(&rows(&|_| true));
+    // Margin set without a run, or without a station, then tried on it.
+    let held = |groups: usize, group: &dyn Fn(&Case) -> usize| {
+        let mut each: Vec<f64> = Vec::new();
+        let (mut hit, mut n) = (0.0, 0.0);
+        for g in 0..groups {
+            let test = rows(&|c| group(c) == g);
+            if test.is_empty() { continue }
+            let share = under(&test, margin(&rows(&|c| group(c) != g)));
+            hit += share * test.len() as f64;
+            n += test.len() as f64;
+            each.push(share);
         }
-    }
-    let stats = |d: &mut Vec<f64>| {
-        d.sort_by(f64::total_cmp);
-        let mut a: Vec<f64> = d.iter().map(|x| x.abs()).collect();
-        a.sort_by(f64::total_cmp);
-        json!({"n": d.len(), "mean": d.iter().sum::<f64>() / d.len() as f64,
-            "p2_5": quantile(d, 0.025), "p97_5": quantile(d, 0.975),
-            "abs_median": quantile(&a, 0.5), "abs_p90": quantile(&a, 0.9), "abs_p95": quantile(&a, 0.95)})
+        each.sort_by(f64::total_cmp);
+        json!({"under": hit / n, "worst": each[0], "groups": each.len()})
     };
-    let groups: BTreeMap<String, Value> = by.iter_mut().map(|(k, v)| (k.clone(), stats(v))).collect();
-    let r = json!({"soundings": soundings, "limit": stats(&mut diff), "theory": stats(&mut theory), "groups": groups, "pairs": pairs});
-    println!("{}\n{}", r["limit"], r["theory"]);
-    for (k, v) in &groups {
-        println!("{k}: mean {:+.4}, 95% within {:.4}", v["mean"].as_f64().unwrap(), v["abs_p95"].as_f64().unwrap());
-    }
-    save(out, &r)
+    let summary = |g: &[&Case]| {
+        let mut m: Vec<f64> = g.iter().map(|c| miss(c)).collect();
+        m.sort_by(f64::total_cmp);
+        let n = m.len() as f64;
+        json!({"n": m.len(), "p5": quantile(&m, 0.05), "p50": quantile(&m, 0.5), "p95": quantile(&m, 0.95),
+            "over": g.iter().filter(|c| miss(c) > 0.0).count() as f64 / n,
+            "lands": g.iter().filter(|c| c.forecast > c.edge).count() as f64 / n,
+            "lands_with_margin": g.iter().filter(|c| c.forecast - fit.0 - fit.1 * c.lead.unwrap_or(6) as f64 > c.edge).count() as f64 / n})
+    };
+    let pick = |f: &dyn Fn(&Case) -> bool| -> Vec<&Case> { runs.iter().copied().filter(|c| f(c)).collect() };
+    let leads: Vec<Value> = (0..6).map(|k| { let mut v = summary(&pick(&|c| c.lead.unwrap_or(0) / 12 == k)); v["from_h"] = json!(k * 12); v }).collect();
+    let alts: Vec<Value> = ALTS.iter().map(|&a| { let mut v = summary(&pick(&|c| c.alt_ft == a)); v["alt_ft"] = json!(a); v }).collect();
+    let years: BTreeMap<String, Value> = (2021..=2026).filter_map(|y| {
+        let g: Vec<&Case> = past.iter().copied().filter(|c| date(c.day).starts_with(&y.to_string())).collect();
+        (!g.is_empty()).then(|| {
+            // This archive joins the first hours of each run.
+            let ok = g.iter().filter(|c| miss(c) <= fit.0 + fit.1 * 6.0).count() as f64 / g.len() as f64;
+            let mut v = summary(&g);
+            v["under"] = json!(ok);
+            (y.to_string(), v)
+        })
+    }).collect();
+    let mut flights: Vec<(usize, i64, u32)> = all.iter().map(|c| (c.station, c.day, c.hour)).collect();
+    flights.sort();
+    flights.dedup();
+    save(out, &json!({
+        "balloons": flights.len(), "runs": starts.len(), "limits": all.len(),
+        "not_offered": 1.0 - offered.len() as f64 / all.len() as f64,
+        "margin": {"base": fit.0, "per_hour": fit.1, "share": 0.95},
+        "held_out": {"runs": held(starts.len(), &|c| starts.binary_search(&start(c)).unwrap_or(0)), "stations": held(STATIONS.len(), &|c| c.station)},
+        "leads": leads, "altitudes": alts, "years": years,
+    }))
 }
 
 #[cfg(test)]
@@ -400,6 +482,22 @@ mod tests {
             let n = |a: usize, b: usize| s[a..b].parse::<u32>().unwrap();
             assert_eq!(day_number(n(0, 4) as i32, n(5, 7), n(8, 10)), d, "{s}");
         }
+    }
+
+    #[test]
+    fn margin_grows_with_the_hours_ahead() {
+        // Misses spread evenly from 0 to 0.02 + 0.0003 per hour: 95% lie
+        // under 0.95 of that line.
+        let rows: Vec<(f64, f64)> = (0..72).flat_map(|l| (0..200).map(move |k| (l as f64, (k as f64 + 0.5) / 200.0 * (0.02 + 0.0003 * l as f64)))).collect();
+        let (a, b) = margin(&rows);
+        assert!((a - 0.019).abs() < 3e-4 && (b - 2.85e-4).abs() < 1.1e-5, "{a} {b}");
+    }
+
+    #[test]
+    fn a_balloon_with_no_quiet_speed_is_always_a_miss() {
+        let c = Case { lead: Some(0), station: 0, day: 0, hour: 0, alt_ft: 45_000.0, forecast: 1.1, balloon: 0.0, edge: 1.05 };
+        assert_eq!(miss(&c), 1.0);
+        assert!((miss(&Case { balloon: 1.08, ..c }) - 0.02).abs() < 1e-12);
     }
 
     #[test]
