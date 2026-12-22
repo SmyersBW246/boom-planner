@@ -320,7 +320,7 @@ function drawTrip() {
   $('headline').textContent = `${names} in ${span(route.minutes)}, ${share < 0.005 ? 'all of it below the speed of sound' : `${against} an ordinary airliner`}`;
   const quick = route.points.filter(p => !p.open && p.planned > 1 && p.flown > 1).map(p => p.planned);
   const open = route.points.some(p => p.planned > 1), sea = part(p => p.open && p.flown > 1) / route.km;
-  const what = share < 0.005 ? `${shown.craft.top_mach <= 1 ? 'This aircraft cannot fly faster than sound.' : open ? 'Some of the way has a planned limit above Mach 1, but no stretch at cruise altitude is long enough to be worth speeding up for.' : 'No supersonic speed on this route is safely quiet at this time and altitude.'} It cruises at Mach ${Math.min(shown.craft.subsonic, shown.craft.top_mach).toFixed(2)}, ${against} an ordinary airliner.`
+  const what = share < 0.005 ? `${shown.craft.top_mach <= 1 ? 'This aircraft cannot fly faster than sound.' : open ? 'Some of the way has a planned limit above Mach 1, but no stretch at cruise altitude is long enough to be worth speeding up for.' : shown.land === 'slow' ? 'You chose to stay below Mach 1 over land, and no part of this route is far enough out at sea to go faster.' : 'No supersonic speed on this route is safely quiet at this time and altitude.'} It cruises at Mach ${Math.min(shown.craft.subsonic, shown.craft.top_mach).toFixed(2)}, ${against} an ordinary airliner.`
     : `It is supersonic for ${pct(share)} of the way, reaching ${mach(route.top_mach)}, and stays below the speed of sound for the rest.${sea > 0.005 && quick.length ? ` ${pct(sea)} of the way is at full speed over ${shown.land === 'empty' ? 'open sea or empty land' : 'open sea'}, and the other supersonic parts keep to the quiet limit.` : ''}`;
   const via = shown.stops.slice(1, -1).map(a => a.city), far = route.km / NMI, reach = shown.craft.range_nmi;
   const low = Math.min(...quick), high = Math.max(...quick);
@@ -523,7 +523,7 @@ async function shoreCheck(sea, alive) {
       if (ashore.length) { hit++; top = Math.max(top, ...ashore.map(x => x.psf)); }
     }
     const who = empty ? 'places where people live' : 'land';
-    out.textContent = `Fainter secondary booms can come back down hundreds of miles away. At the ${n} places checked on the full speed parts, ${hit ? `one from ${hit} of them reaches ${who}, at roughly ${top < 0.01 ? 'under 0.01' : top.toFixed(2)} lb/ft² at the strongest. The FAA proposes to allow 0.11` : `none reaches ${who}`}.`;
+    out.textContent = `Fainter secondary booms can come back down hundreds of miles away. At the ${n > 1 ? `${n} places` : 'one place'} checked on the full speed parts, ${hit ? `${hit === 1 ? 'one sends a secondary boom' : `${hit} send secondary booms`} to ${who}, at roughly ${top < 0.01 ? 'under 0.01' : top.toFixed(2)} lb/ft² at the strongest. The FAA proposes to allow 0.11` : `no secondary boom reaches ${who}`}.`;
   } catch (e) { if (alive()) out.textContent = `Secondary booms could not be checked. ${e.message}.`; }
 }
 
@@ -552,9 +552,9 @@ async function beyondRoute() {
       if (most > 0.11 || b.rumble?.psf > 0.11) over++;
     }
     const where = n > 1 ? `the ${n} places checked along the ${sea.length ? 'quiet' : 'supersonic'} part` : `the one place checked on the ${sea.length ? 'quiet' : 'supersonic'} part`;
-    const above = !high ? 'secondary booms could not be checked, because this forecast has no upper air' : back ? `a secondary boom comes back down from ${back} of them` : 'no secondary boom comes back down';
+    const above = !high ? 'secondary booms could not be checked, because this forecast has no upper air' : back ? n > 1 ? `a secondary boom comes back down from ${back} of them` : 'a secondary boom comes back down' : 'no secondary boom comes back down';
     const under = room < Infinity ? ` Where the boom turns back closest to the ground, fighters with the same room left ${range(measured(room))} lb/ft² of rumble in flight tests.` : '';
-    out.textContent = `${before}At ${where}, ${above}.${under} Theory gives ${loud < 0.01 ? 'under 0.01' : `at most ${loud.toFixed(2)}`} for the rumble. The FAA proposes to allow 0.11.${over ? ` An estimate is above that at ${over}.` : ''}`;
+    out.textContent = `${before}At ${where}, ${above}.${under} Theory gives ${loud < 0.01 ? 'under 0.01' : `at most ${loud.toFixed(2)}`} for the rumble. The FAA proposes to allow 0.11.${over ? ` ${n > 1 ? `At ${over} of these places an` : 'An'} estimate is above that.` : ''}`;
   } catch (e) { if (alive()) out.textContent = `Rumble and secondary booms could not be checked. ${e.message}.`; }
 }
 

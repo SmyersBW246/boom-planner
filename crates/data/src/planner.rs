@@ -209,7 +209,8 @@ impl Planner {
         let half = longest / (n - 1) as f64 / 2.0;
         let mut points = Vec::new();
         for (pos, along, course) in path(&stops, n) {
-            if self.grid().spot(pos.0, pos.1).is_none() {
+            // Before any hour is loaded, the area is not known yet.
+            if !self.hours.is_empty() && self.grid().spot(pos.0, pos.1).is_none() {
                 return Err("this route leaves the area of the forecast that is loaded".into());
             }
             let hours = (0..self.count)

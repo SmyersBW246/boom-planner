@@ -1,12 +1,11 @@
-// The national planner. The built site must answer exactly like the native
+// The planner page. The built site must answer exactly like the native
 // program on the saved forecast, and its data and links must hold together.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { build } from 'esbuild';
-import { project } from '../web/project.js';
-import { unproject } from '../web/unproject.js';
+import { fit } from '../web/view.js';
 import { wrap } from '../web/wasm.js';
 
 const dir = 'data/sample/national', out = 'dist/web';
@@ -17,7 +16,7 @@ const page = fs.readFileSync(`${out}/index.html`, 'utf8');
 // 1. The page's physics against the native program.
 const physics = await wrap(built('physics'));
 const { hours, upper } = json(`${dir}/manifest.json`);
-physics.add(0, built('terrain'));
+physics.add(0, fs.readFileSync('web/data/terrain.bin')); // this sample covers the lower 48 states
 physics.ask({ op: 'forecast', first: Date.parse(hours[0].time + 'Z') / 1000, count: hours.length });
 physics.add(2, gunzipSync(fs.readFileSync(`${dir}/${upper.file}`)));
 for (const h of hours) physics.add(1, gunzipSync(fs.readFileSync(`${dir}/${h.file}`)));
@@ -46,7 +45,7 @@ const questions = [
   { op: 'route', ...base, hour: 1, alt_ft: 55000, reverse: true },
 ];
 const bin = `target/release/boom-ingest${process.platform === 'win32' ? '.exe' : ''}`;
-const native = execFileSync(bin, ['ask', dir, ...questions.map(q => JSON.stringify(q))], { maxBuffer: 1e8 }).toString().trim().split('\n').map(JSON.parse);
+const native = (dir, questions) => execFileSync(bin, ['ask', dir, ...questions.map(q => JSON.stringify(q))], { maxBuffer: 1e8 }).toString().trim().split('\n').map(JSON.parse);
 function same(a, b, where) {
   if (typeof a === 'number' && typeof b === 'number') assert.ok(Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a)), `${where}: ${a} and ${b}`);
   else if (a && typeof a === 'object') {
@@ -54,11 +53,16 @@ function same(a, b, where) {
     for (const k in a) same(a[k], b[k], `${where}.${k}`);
   } else assert.equal(a, b, where);
 }
-questions.forEach((q, i) => {
-  const mine = physics.ask(q);
-  assert.ok(!('need' in mine) && !native[i].error, `${q.op} was not answered`);
-  same(mine, native[i], `${i} ${q.op}`);
-});
+function agree(physics, dir, questions) {
+  const theirs = native(dir, questions);
+  return questions.map((q, i) => {
+    const mine = physics.ask(q);
+    assert.ok(!('need' in mine) && !theirs[i].error, `${q.op} was not answered: ${theirs[i].error}`);
+    same(mine, theirs[i], `${dir} ${i} ${q.op}`);
+    return mine;
+  });
+}
+agree(physics, dir, questions);
 assert.throws(() => physics.ask({ op: 'path', stops: [at('SEA'), at('MIA')] }) && physics.ask({ op: 'route', ...base, hour: 3, reverse: false }), /does not reach this time/);
 for (const bad of [{}, { op: 'nope' }, { op: 'path', stops: [[0, 0], [1, 1]] }, { op: 'path', stops: [at('DEN')] }, { op: 'route', ...base, alt_ft: 1e9 }]) {
   assert.throws(() => physics.ask(bad), Error, JSON.stringify(bad));
@@ -66,7 +70,33 @@ for (const bad of [{}, { op: 'nope' }, { op: 'path', stops: [[0, 0], [1, 1]] }, 
 assert.throws(() => physics.add(1, new Uint8Array(50)));
 assert.throws(() => physics.add(2, new Uint8Array(50)));
 
-// 2. Airports: unique codes, on the forecast grid, and found by code, label and name.
+// The same for the world forecast, where one has been downloaded: a flight over the
+// ocean, one across the dateline, and what each choice for land does.
+const world = 'data/world', haveWorld = fs.existsSync(`${world}/manifest.json`);
+if (haveWorld) {
+  const m = json(`${world}/manifest.json`), w = await wrap(built('physics'));
+  const first = Date.parse(m.hours[0].time + 'Z') / 1000, count = (Date.parse(m.hours.at(-1).time + 'Z') / 1000 - first) / 3600 + 1;
+  for (const [k, n] of [[0, 'terrain'], [3, 'land'], [4, 'people']]) w.add(k, built(n));
+  w.ask({ op: 'forecast', first, count, every: m.every });
+  const ocean = { hour: 2, alt_ft: 38000, signal_m: 91.4, open: 'sea' }, jet = figures(planes.find(p => p.id === 'overture')), fields_ft = [13, 83];
+  const lhr = [at('JFK'), at('LHR')], route = { op: 'path', stops: lhr };
+  // The page asks for the path before any weather has arrived.
+  assert.ok(w.ask(route).km > 5000);
+  assert.ok('need' in w.ask({ op: 'flight', ...ocean, craft: jet, fields_ft }));
+  w.add(2, gunzipSync(fs.readFileSync(`${world}/${m.upper.file}`)));
+  for (const h of m.hours) w.add(1, gunzipSync(fs.readFileSync(`${world}/${h.file}`)));
+  const [, quiet, , slow, pacific, , over] = agree(w, world, [
+    route, { op: 'flight', ...ocean, craft: jet, fields_ft }, { op: 'field', ...ocean, heading: 80, step_m: 200 },
+    { op: 'flight', ...ocean, land: 'slow', craft: jet, fields_ft },
+    { op: 'path', stops: [at('HND'), at('SFO')] }, { op: 'flight', ...ocean, craft: jet, fields_ft },
+    { op: 'flight', ...ocean, craft: jet, fields_ft: [21, 13] },
+  ]);
+  assert.ok(Math.abs(quiet.top_mach - 1.7) < 1e-6 && quiet.minutes < slow.minutes, 'full speed over the ocean');
+  assert.ok(pacific.km > 8000 && pacific.km < 8500, 'the short way across the dateline');
+  assert.ok(over.top_mach > 1.69);
+}
+
+// 2. Airports: unique codes, on the map, and found by code, label and name.
 const bundle = async (entry, data) => {
   const r = await build({ entryPoints: [entry], bundle: true, write: false, format: 'esm', plugins: [{ name: 'data', setup(b) {
     b.onResolve({ filter: /^data$/ }, () => ({ path: 'data', namespace: 'v' }));
@@ -74,23 +104,23 @@ const bundle = async (entry, data) => {
   } }] });
   return import('data:text/javascript;base64,' + Buffer.from(r.outputFiles[0].text).toString('base64'));
 };
-const MAP = json('web/data/map.json');
+const WORLD = json('web/data/world.json');
 const ROUTES = json('web/data/routes.json');
-const places = await bundle('web/places.js', { MAP, AIRPORTS: airports, ROUTES });
+const places = await bundle('web/places.js', { WORLD, AIRPORTS: airports, ROUTES });
 assert.equal(new Set(airports.map(a => a[0])).size, airports.length);
 for (const [code, , , , lat, lon] of airports) {
-  assert.ok(lat > 24 && lat < 53 && lon > -126 && lon < -66, code);
+  assert.ok(Math.abs(lat) < 85 && Math.abs(lon) <= 180, code);
   assert.equal(places.find(code.toLowerCase()).code, code);
   assert.equal(places.find(places.airport(code).label).code, code);
 }
-assert.throws(() => places.find('LHR'), /No airport/);
+assert.throws(() => places.find('QQQ'), /No airport/);
 assert.throws(() => places.find(''), /Enter/);
 
 // Ready-made routes use known airports, and every aircraft can be flown and linked to.
 for (const code of ROUTES.flatMap(r => r[1]).flatMap(r => r.split('-'))) assert.ok(places.airport(code), code);
 assert.ok(!places.readyRoutes().includes('undefined'));
 physics.ask(questions[0]);
-const craftPage = await bundle('web/aircraft.js', { AIRCRAFT: planes, MAP, AIRPORTS: airports, ROUTES });
+const craftPage = await bundle('web/aircraft.js', { AIRCRAFT: planes, WORLD, AIRPORTS: airports, ROUTES });
 for (const p of planes) {
   assert.ok(!p.fuel || (p.fuel_note && p.fuel_source[1].startsWith('https://')), `${p.id} has fuel figures without a source`);
   const f = physics.ask({ op: 'flight', ...base, craft: craftPage.whole(p), fields_ft: [5434, 13] });
@@ -104,10 +134,16 @@ const own = { ...craftPage.custom(planes[1]), top_mach: 1.55 };
 assert.deepEqual(craftPage.fromLink(craftPage.toLink(own)), own);
 for (const bad of ['nope', 'custom', 'custom,1,2', 'custom,9,0.9,60000,4000,200,160', 'custom,1.7,,60000,4000,200,160']) assert.equal(craftPage.fromLink(bad), null, bad);
 
-// 3. The map's projection can be undone, which places every forecast colour.
-for (const a of airports) {
-  const [lat, lon] = unproject(...project(a[4], a[5]));
-  assert.ok(Math.hypot(lat - a[4], lon - a[5]) < 1e-6, a[0]);
+// 3. The map's projection can be undone, which places every forecast colour, and
+// each ready-made route fits on its map, also across the dateline.
+const [W, H] = [975, 610];
+for (const code of ROUTES.flatMap(r => r[1])) {
+  const stops = code.split('-').map(at), g = fit(stops, W, H);
+  for (const [lat, lon] of stops) {
+    const [x, y] = g.project(lat, lon), back = g.unproject(x, y);
+    assert.ok(x > 0 && x < W && y > 0 && y < H, `${code} leaves the map`);
+    assert.ok(Math.abs(back[0] - lat) < 1e-6 && Math.abs((back[1] - lon + 540) % 360 - 180) < 1e-6, code);
+  }
 }
 
 // 4. The built page loads only its own files, and every one exists.
@@ -127,4 +163,4 @@ assert.ok(filled.length > 8);
 for (const id of filled) assert.ok(ids.has(id), `studies page has no ${id}`);
 assert.ok(!/ style="/.test(page), 'the hosted page blocks inline styles');
 assert.match(fs.readFileSync(`${out}/_headers`, 'utf8'), /default-src 'none'/);
-console.log(`national planner: ${questions.length} answers match the native program, ${airports.length} airports, map and files fine`);
+console.log(`planner page: ${questions.length} answers match the native program${haveWorld ? ', and 7 for the world' : ' (no world forecast here to check)'}, ${airports.length} airports, map and files fine`);

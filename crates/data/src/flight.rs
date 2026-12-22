@@ -212,10 +212,13 @@ impl Session {
                 // Between two points the lower limit counts, so a point's limit starts at the point before.
                 let mut want = f64::INFINITY;
                 let mut quiet = c.top > 1.0;
+                // Slowing down from Mach 2 takes longer than the stretch worth speeding up for.
+                let stop = (v * v - slow * slow).max(0.0) / (2.0 * BRAKE) * gs / v + 2.0 * gs * DT;
+                let look = if fast { stop.max(WORTH) } else { WORTH };
                 let from = self.points.partition_point(|p| p.along <= x).clamp(1, n - 1) - 1;
                 for i in from..n {
                     let start = self.points[i.saturating_sub(1).max(from)].along - x;
-                    if !quiet || start > WORTH { break; }
+                    if !quiet || start > look { break; }
                     // The forecast hour can change on the way, so the lower limit of a few minutes either side counts.
                     let due = t + (self.points[i].along - x).max(0.0) / gs;
                     let mut m = c.top;
@@ -364,7 +367,7 @@ impl Session {
                 "ground_speed_kt": mix(a.gs, b.gs) / KT, "altitude_ft": mix(a.h, b.h) / FT,
                 "phase": PHASES[a.phase], "limit": limit_json(&l), "open": lim.open(i),
                 "planned": if lim.open(i) { Some(set.top) } else { planned(&l, set.care(lim.hour(t))) },
-                "land_km": set.open.map(|k| p.clear[k] / 1000.0),
+                "land_km": set.open.map(|_| p.clear[0] / 1000.0),
             }));
         }
         // Enough steps to draw: every phase change, and one every half minute.

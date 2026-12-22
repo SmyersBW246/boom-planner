@@ -1,10 +1,10 @@
 <h1>Methods and limits</h1>
-<p>An aircraft flying a little faster than sound can cruise without its boom reaching the ground. Air is usually warmer lower down, so sound travels faster there and the boom bends back up. The highest speed where this works is called the cutoff Mach number. It changes with the temperature and wind below the aircraft, and with the direction of flight. This tool works it out along a route across the contiguous United States.</p>
+<p>An aircraft flying a little faster than sound can cruise without its boom reaching the ground. Air is usually warmer lower down, so sound travels faster there and the boom bends back up. The highest speed where this works is called the cutoff Mach number. It changes with the temperature and wind below the aircraft, and with the direction of flight. This tool works it out along a route anywhere in the world. Over open sea nobody is below to hear the boom, so there the aircraft flies as fast as it can.</p>
 
 <h2>What the quiet limit means</h2>
 <p>The quiet limit on this site is the fastest Mach number where the boom turns back at least one pressure wave length above the highest ground nearby, with the same room kept for sound heading off to the sides. The pressure wave length can be changed because it depends on the aircraft. Below the turning height <a href="#beyond">a faint rumble</a> can still carry down.</p>
 <p>Every limit is rounded down. The edge with no margin is the speed where the boom would just touch the ground.</p>
-<p>The planned limit is lower again, because forecasts miss. It takes a forecast allowance off the quiet limit, 0.021 Mach at the start of a forecast and 0.025 a day ahead. The speed margin setting takes off another 0.015 to protect the whole route, and it is on unless you change it. The map, the flight and the comparison table all use the planned limit.</p>
+<p>The planned limit is lower again, because forecasts miss. It takes a forecast allowance off the quiet limit, 0.022 Mach at the start of a forecast and 0.026 a day ahead. The speed margin setting takes off another 0.015 to protect the whole route, and it is on unless you change it. The map, the flight and the comparison table all use the planned limit.</p>
 
 <h2>How it is worked out</h2>
 <ul>
@@ -15,6 +15,29 @@
 <li>Where the planned limit is not above the speed of sound, the flight continues below the speed of sound.</li>
 </ul>
 
+<h2 id="sea">Open sea and land</h2>
+<p>The planner treats each point of a route as open sea or as land. Over open sea it plans the aircraft's own top speed and lets the boom land on the water. Near land it goes back to the quiet limit.</p>
+<ul>
+<li>Open sea starts 200 km from the nearest coast. In a check of one world forecast, 99% of the booms of 0.11 lb/ft² or more landed within 114 to 159 km of the aircraft at Mach 1.1 and above. At Mach 1.03 to 1.05 they reached 180 to 208 km, and the farthest of all landed 350 km away.</li>
+<li>Because a few can go farther than 200 km, the planner also follows the booms of each flight you plan and gives the smallest gap it found between where they end and the nearest land. If one reaches land, it says so.</li>
+<li>The aircraft slows down before it comes within 200 km of the coast, and speeds up only after it is that far out.</li>
+<li>Secondary booms land much farther away, often hundreds of miles. They are checked at up to 8 places on the full speed parts, and the page says when one reaches land.</li>
+<li>The coast comes from a map with details down to a few kilometers, and it misses some very small islands and atolls. Ships are not considered.</li>
+</ul>
+<p>The setting called “Over land” has three choices.</p>
+<ul>
+<li>“Fly at the quiet limit” is supersonic over land only where the weather should keep the boom off the ground.</li>
+<li>“Stay below Mach 1” is never supersonic within 200 km of land.</li>
+<li>“Full speed where nobody lives” also lets booms land on empty land. A place counts as empty when it is at least 200 km from any square of about 11 km with 10 or more people per square kilometer. That is about 11% of the world's land outside Antarctica, mostly deserts and the far north, and almost none of the lower 48 states. Small villages can be missed, and people do live in and travel through these places.</li>
+</ul>
+
+<h2 id="world">The world forecast</h2>
+<p>The planner uses NOAA's global forecast, with one point for every degree of latitude and longitude and one map every three hours. Between them it fills in the weather in a straight line.</p>
+<ul>
+<li>An earlier version covered only the lower 48 states, with points every half degree and every hour. Against the full forecast, the typical (root mean square) error in the limit is 0.006 Mach on the world grid and was 0.004 on the older one. The forecast allowance is 0.0012 Mach larger to make up for it.</li>
+<li>The allowance and the chances for a whole route were measured with weather balloons in the United States. Over the oceans and in the tropics there are fewer balloons, so the real misses there may be larger.</li>
+</ul>
+
 <h2>The whole flight</h2>
 <p>The site also estimates the rest of the flight, from takeoff to landing. It is worked out from six figures for each aircraft, so read it as an estimate. A real climb depends on weight, engines and air traffic control.</p>
 <ul>
@@ -22,7 +45,7 @@
 <li>The climb rate you see is the one near the ground. It shrinks with height to 500 ft per minute at the aircraft's highest altitude. Speeding up uses the same spare power, so the aircraft climbs more slowly while it does.</li>
 <li>It reaches the cruise altitude below the speed of sound and only then speeds up, in level flight, to the planned limit or its own top speed. Concorde did it differently and sped up while climbing from about 30,000 ft, which <a href="https://ntrs.nasa.gov/citations/20160005998">a NASA study</a> describes.</li>
 <li>At a turn it keeps to the lowest limit on any course between the old one and the new one.</li>
-<li>It speeds up only when the planned limit stays above Mach 1 for at least the next 200 km. That distance includes the time spent speeding up and slowing down. It slows by about one knot each second.</li>
+<li>It speeds up only when it can stay above Mach 1 for at least the next 200 km. That distance includes the time spent speeding up and slowing down. It slows by about one knot each second.</li>
 <li>The descent drops 1,000 ft for every 3 nautical miles. It is down to 250 knots by 10,000 ft and to landing speed by touchdown.</li>
 <li>The ordinary airliner it is compared with cruises at Mach 0.85 and 37,000 ft on the shortest path through the same stops, in the same weather. Its other figures are assumed.</li>
 <li>Taxi, the runway, holding and routes around the airports are left out of both times.</li>
@@ -120,7 +143,8 @@
 <h2>What it leaves out</h2>
 <ul>
 <li>The quiet limit is for steady, level flight. Climbing raises it a little and descending lowers it, as <a href="https://ntrs.nasa.gov/citations/19860065695">NASA TN D-235</a> shows. Planned flights stay below the speed of sound while they climb and descend.</li>
-<li>Speeding up or turning above the limit can focus the boom and make it louder. The site does not work that out.</li>
+<li>Speeding up or turning above the limit can focus the boom and make it louder. The site does not work that out. It happens on every ocean flight, at the point where the aircraft speeds up past the coast.</li>
+<li>The aircraft holds one altitude for the whole cruise. Concorde climbed slowly as it burned fuel, so the site may say an aircraft cannot hold its speed when a slow climb would let it.</li>
 <li>The rumble and secondary booms are estimates for information, and the planned limit does not depend on them.</li>
 <li>Turbulence, and small weather features the forecast cannot see, can move the turning height.</li>
 <li>It does not know about airspace, traffic or storms. It warns when a route is longer than an aircraft's published range, where there is one.</li>
@@ -130,7 +154,9 @@
 </ul>
 
 <h2>Rules on supersonic flight</h2>
-<p>Civil flight above Mach 1 over the United States needs special authorization under current rules. In July 2026 the FAA proposed allowing it when the pressure at the surface stays at or below 0.11 pounds per square foot, for both the first boom and any that bounce down from higher in the atmosphere. No final rule had been found when this page was checked on December 21, 2026. A quiet limit from this tool does not show that a flight would meet that proposal. <a href="https://www.transportation.gov/regulations/federal-register-documents/2026-13440">Read the proposal</a></p>
+<p>Supersonic airliners have mostly flown over the ocean because of rules on land, and the planner's ocean routes follow the same idea.</p>
+<p>Civil flight above Mach 1 over the United States needs <a href="https://www.law.cornell.edu/cfr/text/14/91.817">special authorization</a> under current rules. A flight to or from a US airport must also be planned so that no boom reaches the ground in the United States, even while it is over the ocean. Canada bans civil supersonic flight too, according to <a href="https://elib.dlr.de/143260/">a DLR study</a>. <a href="https://elib.dlr.de/127429/">Another DLR paper</a> says nearly every country banned it over land in the early 1970s. This site has not checked each country's rules, so do not take a plan as permission.</p>
+<p> In July 2026 the FAA proposed allowing supersonic flight over the United States when the pressure at the surface stays at or below 0.11 pounds per square foot, for both the first boom and any that bounce down from higher in the atmosphere. No final rule had been found when this page was checked on December 22, 2026. A quiet limit from this tool does not show that a flight would meet that proposal. <a href="https://www.transportation.gov/regulations/federal-register-documents/2026-13440">Read the proposal</a></p>
 
 <h2>Sources</h2>
 <ul>
@@ -141,7 +167,8 @@
 <li>Secondary booms were checked against <a href="https://archive.org/details/DTIC_ADA088160">FAA report FAA-AEE-80-22</a>.</li>
 <li>Balloon soundings are from the <a href="https://www.ncei.noaa.gov/products/weather-balloon/integrated-global-radiosonde-archive">NOAA Integrated Global Radiosonde Archive</a>.</li>
 <li>Ground height is from <a href="https://www.usgs.gov/coastal-changes-and-impacts/gmted2010">USGS GMTED2010</a>.</li>
-<li>State outlines are from the US Census Bureau, cities from <a href="https://www.naturalearthdata.com/">Natural Earth</a> and airports from <a href="https://ourairports.com/data/">OurAirports</a>.</li>
+<li>Coasts, borders and cities are from <a href="https://www.naturalearthdata.com/">Natural Earth</a>, US state outlines from the US Census Bureau and airports from <a href="https://ourairports.com/data/">OurAirports</a>.</li>
+<li>Where people live is from <a href="https://hub.worldpop.org/geodata/summary?id=24777">WorldPop</a> (2020, 1 km), used under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> and changed into distances. WorldPop and CIESIN, Columbia University (2018), <a href="https://doi.org/10.5258/SOTON/WP00647">Global High Resolution Population Denominators Project</a>.</li>
 </ul>
 
 <h2>Using this site</h2>

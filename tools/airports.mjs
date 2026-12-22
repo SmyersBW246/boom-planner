@@ -18,7 +18,7 @@ const town = r => {
 };
 const all = rows.filter(r => r[flights] === 'yes' && ['large_airport', 'medium_airport'].includes(r[kind]) && /^[A-Z]{3}$/.test(r[code]));
 const out = all.filter(r => r[feet] !== '')
-  .map(r => [r[code], r[name], town(r), where(r), +(+r[lat]).toFixed(4), +(+r[lon]).toFixed(4), Number(r[feet])])
+  .map(r => [r[code], r[name], town(r).replace(/ (De|Do|Da|Dos|Del) /g, m => m.toLowerCase()), where(r), +(+r[lat]).toFixed(4), +(+r[lon]).toFixed(4), Number(r[feet])])
   .sort((a, b) => a[0] < b[0] ? -1 : 1);
 if (new Set(out.map(r => r[0])).size !== out.length) throw new Error('repeated code');
 if (out.some(r => !(Math.abs(r[4]) < 90 && Math.abs(r[5]) <= 180))) throw new Error('airport off the map');

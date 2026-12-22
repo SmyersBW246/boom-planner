@@ -152,6 +152,14 @@ fn slow_over_land() {
     for r in slow["points"].as_array().unwrap() {
         if r["open"] == false { assert!(r["planned"].is_null() && v(&r["flown"]) <= 1.0 + 1e-6, "{r}"); }
     }
+    // Mach 2 needs about 300 km to slow down in.
+    q["land"] = json!("slow");
+    q["craft"]["top_mach"] = json!(2.04);
+    let fast = ask(&mut p, q.clone());
+    assert!((v(&fast["top_mach"]) - 2.04).abs() < 1e-3, "{}", fast["top_mach"]);
+    for r in fast["points"].as_array().unwrap() {
+        if r["open"] == false { assert!(v(&r["flown"]) <= 1.0 + 1e-6, "{r}"); }
+    }
     q["land"] = json!("loud");
     assert!(ask(&mut p, q)["error"].is_string());
 
