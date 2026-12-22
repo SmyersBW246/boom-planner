@@ -62,6 +62,8 @@ pub(crate) struct Settings {
     /// Where booms are allowed: nowhere, far enough from land (0), or far
     /// enough from land where people live (1).
     pub(crate) open: Option<usize>,
+    /// Stay below Mach 1 wherever booms are not allowed, even where a quiet speed exists.
+    pub(crate) slow: bool,
 }
 
 /// How far from the coast (m) a route point must be before booms are allowed.
@@ -78,6 +80,7 @@ pub(crate) fn open_at(s: &Settings, clear: [f64; 2]) -> bool {
 
 impl Settings {
     pub(crate) fn care(&self, hour: usize) -> f64 {
+        if self.slow { return f64::INFINITY; } // no planned limit survives this
         let [base, per_hour, age] = self.allowance;
         base + per_hour * (age + hour as f64).max(0.0)
     }
@@ -107,8 +110,14 @@ pub(crate) fn settings(q: &Value) -> Res<Settings> {
         Some("empty") => Some(1),
         _ => return Err("booms can be allowed over the sea or over empty land".into()),
     };
+    let slow = match q["land"].as_str() {
+        None | Some("quiet") => false,
+        Some("slow") => true,
+        _ => return Err("over land a flight can keep to the quiet limit or stay slow".into()),
+    };
     Ok(Settings {
         open,
+        slow,
         allowance,
         altitude: ft * FT,
         buffer: Buffer::Signal(l),
@@ -362,7 +371,7 @@ impl Session {
 
 /// The quiet limit with the forecast allowance taken off.
 pub(crate) fn planned(l: &Limit, care: f64) -> Option<f64> {
-    l.mach_buffered.map(|m| m - care)
+    l.mach_buffered.filter(|_| care.is_finite()).map(|m| m - care)
 }
 
 /// The speed to fly: the planned limit if it is supersonic, up to the

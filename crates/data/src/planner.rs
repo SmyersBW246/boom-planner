@@ -234,11 +234,19 @@ impl Planner {
         let h = match self.air(hour) { Ok(h) => h, e => return needs(e.map(|_| Value::Null)) };
         let terrain = self.terrain.as_ref().ok_or("terrain is not loaded")?;
         let g = h.grid();
+        // Only the places the page shows: [latitude, longitude, km around it].
+        let near = match q["near"].as_array().map(Vec::as_slice) {
+            None => None,
+            Some([a, b, km]) => Some((a.as_f64().ok_or("bad place")?, b.as_f64().ok_or("bad place")?, km.as_f64().ok_or("bad distance")? * 1000.0)),
+            _ => return Err("the part of the map needs a place and a distance".into()),
+        };
         let mut out = Vec::with_capacity(g.cells());
         for r in 0..g.rows {
             for c in 0..g.cols {
                 let pos = g.place(r, c);
+                if near.is_some_and(|(a, b, d)| distance((a, b), pos) > d) { out.push(None); continue; }
                 if open_at(&s, self.clear(pos)) { out.push(Some(-1.0)); continue; }
+                if s.slow { out.push(None); continue; }
                 let one = || -> Option<f64> {
                     let p = h.profile(pos.0, pos.1).ok()?;
                     let ground = highest(terrain, pos, 56_000.0 * g.step).max(p.base());

@@ -135,3 +135,30 @@ fn empty_land_is_a_separate_choice() {
     assert_eq!(open(fly(&mut p, stops.clone(), json!("sea"))), 0);
     assert!(open(fly(&mut p, stops, json!("empty"))) > 10);
 }
+
+/// Staying below Mach 1 over land still allows full speed over open sea, and the map shows only what is asked for.
+#[test]
+fn slow_over_land() {
+    let mut p = planner(&WORLD);
+    let km = |lon: f64, edge: f64| (lon - edge) * 111.0 * 47f64.to_radians().cos();
+    p.add_away(&away(|_, lon| km(lon, -62.0).min(km(-10.0, lon)).max(0.0)), false).unwrap();
+    ask(&mut p, json!({ "op": "path", "stops": [[40.64, -73.78], [51.47, -0.46]] }));
+    let craft = json!({ "top_mach": 1.7, "subsonic": 0.95, "ceiling_ft": 60000, "takeoff_kt": 200, "landing_kt": 160, "climb_fpm": 4000 });
+    let mut q = json!({ "op": "flight", "hour": 0, "alt_ft": 50e3, "signal_m": 100, "craft": craft, "fields_ft": [10, 10], "open": "sea", "land": "slow" });
+    let slow = ask(&mut p, q.clone());
+    q["land"] = json!("quiet");
+    let quiet = ask(&mut p, q.clone());
+    assert!(v(&slow["minutes"]) > v(&quiet["minutes"]) && (v(&slow["top_mach"]) - 1.7).abs() < 1e-6);
+    for r in slow["points"].as_array().unwrap() {
+        if r["open"] == false { assert!(r["planned"].is_null() && v(&r["flown"]) <= 1.0 + 1e-6, "{r}"); }
+    }
+    q["land"] = json!("loud");
+    assert!(ask(&mut p, q)["error"].is_string());
+
+    let map = |p: &mut Planner, near: Value, land: &str| ask(p, json!({ "op": "field", "hour": 3, "heading": 90, "alt_ft": 50e3, "signal_m": 100, "step_m": 200, "open": "sea", "land": land, "near": near }))["mach"].as_array().unwrap().clone();
+    let (all, some) = (map(&mut p, Value::Null, "quiet"), map(&mut p, json!([45.0, -70.0, 1500.0]), "quiet"));
+    let kept = some.iter().filter(|x| !x.is_null()).count();
+    assert!(kept > 300 && kept < all.len() / 20, "{kept}");
+    assert!(all.iter().zip(&some).all(|(a, b)| b.is_null() || a == b));
+    assert!(map(&mut p, Value::Null, "slow").iter().all(|x| x.is_null() || v(x) == -1.0));
+}
