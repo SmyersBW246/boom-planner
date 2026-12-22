@@ -1,7 +1,9 @@
 [
-["Coast to coast",["JFK-LAX","LAX-JFK","SFO-BOS","BOS-SFO","SEA-MIA","MIA-SEA","IAD-LAX"]],
-["Across half the country",["DEN-JFK","JFK-DEN","ORD-SFO","DFW-BOS","ATL-LAX","IAH-SEA","LAS-ATL"]],
-["North to south",["ORD-MIA","JFK-MIA","SEA-LAX","SEA-PHX","MSP-IAH"]],
-["Short flights",["LAX-SFO","ORD-ATL","JFK-ORD"]],
+["Over the ocean",["JFK-LHR","LHR-JFK","BOS-LIS","LAX-HNL","HND-SFO","SEA-HND","GIG-DSS","SYD-AKL","PER-MRU"]],
+["Across the United States",["JFK-LAX","LAX-JFK","SFO-BOS","BOS-SFO","SEA-MIA","MIA-SEA","IAD-LAX"]],
+["Half way across the United States",["DEN-JFK","JFK-DEN","ORD-SFO","DFW-BOS","ATL-LAX","IAH-SEA","LAS-ATL"]],
+["Over land elsewhere",["LHR-IST","DEL-BOM","PER-SYD","JNB-CPT","YYZ-YVR"]],
+["North to south, United States",["ORD-MIA","JFK-MIA","SEA-LAX","SEA-PHX","MSP-IAH"]],
+["Short flights, United States",["LAX-SFO","ORD-ATL","JFK-ORD"]],
 ["Over a chosen place",["DEN-ORD-JFK","LAX-DFW-MIA","SEA-DEN-ATL","BOS-ORD-DEN-LAX"]]
 ]

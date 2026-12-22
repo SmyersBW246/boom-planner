@@ -1,5 +1,5 @@
-// Builds the national planner: dist/web/ for hosting, or with --saved <folder>
-// a single file, dist/boom-planner-national.html, with those forecast hours inside.
+// Builds the planner: dist/web/ for hosting, or with --saved <folder>
+// a single file, dist/boom-planner.html, with those forecast hours inside.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,9 +9,12 @@ import { build } from 'esbuild';
 const at = process.argv.indexOf('--saved'), folder = at > 0 ? process.argv[at + 1] : null;
 const json = p => JSON.parse(fs.readFileSync(p, 'utf8'));
 const wasm = fs.readFileSync('target/wasm32-unknown-unknown/release/boom_web.wasm');
-const terrain = fs.readFileSync('web/data/terrain.bin');
+const [terrain, land, people] = ['world-terrain', 'land', 'people'].map(n => fs.readFileSync(`web/data/${n}.bin`));
 const code = fs.readFileSync('Cargo.toml', 'utf8').match(/^version\s*=\s*"(.+?)"/m)?.[1] ?? '0.1.0';
-const data = { MAP: json('web/data/map.json'), AIRPORTS: json('web/data/airports.json'), AIRCRAFT: json('web/data/aircraft.json'), ROUTES: json('web/data/routes.json'), MARGIN: json('results/forecast.json').margin, YEAR: json('results/years.json'), FAINT: json('results/faint.json'), FORECAST: json('results/forecast.json'),
+// The margin was measured on a half-degree hourly forecast. The world forecast is on a one-degree
+// grid every three hours, which adds a little error (see ASSUMPTIONS.md).
+const COARSER = 0.0012, margin = json('results/forecast.json').margin;
+const data = { WORLD: json('web/data/world.json'), AIRPORTS: json('web/data/airports.json'), AIRCRAFT: json('web/data/aircraft.json'), ROUTES: json('web/data/routes.json'), MARGIN: { ...margin, base: margin.base + COARSER }, YEAR: json('results/years.json'), FAINT: json('results/faint.json'), FORECAST: json('results/forecast.json'),
   // The chance of a boom somewhere on a flight, as [hours ahead, start, rate per 1,000 km above Mach 1], by extra margin.
   RATES: Object.groupBy(json('results/past.json').flights.map(f => ({ extra: f.extra, row: [f.hours_ahead, f.rule.start, f.rule.per_1000_km] })), f => f.extra), BUILT: code };
 
@@ -37,12 +40,12 @@ const worker = await bundle('web/worker.js');
 if (folder) {
   const manifest = json(path.join(folder, 'manifest.json')), b64 = b => b.toString('base64');
   const HOURS = Object.fromEntries([...manifest.hours, ...(manifest.upper ? [manifest.upper] : [])].map(h => [h.file, b64(fs.readFileSync(path.join(folder, h.file)))]));
-  const app = await bundle('web/app.js', { data, saved: { WASM: b64(gzipSync(wasm, { level: 9 })), TERRAIN: b64(gzipSync(terrain, { level: 9 })), WORKER: worker, MANIFEST: manifest, HOURS } });
+  const app = await bundle('web/app.js', { data, saved: { WASM: b64(gzipSync(wasm, { level: 9 })), TERRAIN: b64(gzipSync(terrain, { level: 9 })), LAND: b64(gzipSync(land, { level: 9 })), PEOPLE: b64(gzipSync(people, { level: 9 })), WORKER: worker, MANIFEST: manifest, HOURS } });
   const css = [400, 700].map(w => face(w, `data:font/woff2;base64,${b64(fontFile(w))}`)).join('') + style;
   const html = page(`<style>${css}</style>`, `<script type="module">${app.replaceAll('</script', '<\\/script')}</script>`);
   fs.mkdirSync('dist', { recursive: true });
-  fs.writeFileSync('dist/boom-planner-national.html', html);
-  console.log('dist/boom-planner-national.html', (html.length / 1e6).toFixed(2), 'MB');
+  fs.writeFileSync('dist/boom-planner.html', html);
+  console.log('dist/boom-planner.html', (html.length / 1e6).toFixed(2), 'MB');
 } else {
   // Everything but the page and the forecast has its contents in its name, so browsers can keep it.
   const out = 'dist/web';
@@ -53,7 +56,7 @@ if (folder) {
     fs.writeFileSync(`${out}/${file}`, body);
     return file;
   };
-  const names = { WASM: put('physics.wasm', wasm), TERRAIN: put('terrain.bin', terrain), WORKER: put('worker.js', worker) };
+  const names = { WASM: put('physics.wasm', wasm), TERRAIN: put('terrain.bin', terrain), LAND: put('land.bin', land), PEOPLE: put('people.bin', people), WORKER: put('worker.js', worker) };
   const fonts = [400, 700].map(w => [w, put(`b612${w}.woff2`, fontFile(w))]);
   const css = put('style.css', fonts.map(([w, f]) => face(w, f.slice(2))).join('') + style);
   const app = put('app.js', await bundle('web/app.js', { data, names }));

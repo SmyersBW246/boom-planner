@@ -71,7 +71,9 @@ input[type=range]::-moz-range-thumb { width: 17px; height: 17px; border-radius: 
 #field { transition: opacity .2s; }
 #map.busy #field { opacity: .55; }
 #route-layer svg { cursor: pointer; }
-.borders { fill: none; stroke: rgb(255 255 255 / .75); stroke-width: 1; }
+#grey { margin-top: .6rem; }
+#grey p { margin-top: .5rem; max-width: 65ch; }
+.say p:empty { display: none; }
 .mapbox figcaption { display: flex; flex-wrap: wrap; gap: .5rem 2rem; justify-content: space-between; align-items: end; font-size: .85rem; }
 #legend ul { list-style: none; padding: 0; margin-top: .25rem; display: flex; flex-wrap: wrap; gap: .2rem .9rem; }
 #legend li { display: flex; align-items: center; gap: .35rem; color: var(--muted); }

@@ -5,6 +5,7 @@ import { put, line, scale, ticks, text, rule, width, closest } from './svg.js';
 const NMI = 1.852;
 const BLUE = '#1f6fd6', INK = '#0d1b3e', GREY = '#4d5b7c';
 const limitWords = m => m > 1 ? 'Limit ' + mach(m) : 'No quiet supersonic speed';
+const GREEN = '#2c9a6b'; // full speed allowed
 
 export function profile(route, at, places, pick) {
   const W = width('profile'), H = 300, L = 44, R = W - 16, T = 34, B = H - 62;
@@ -22,11 +23,11 @@ export function profile(route, at, places, pick) {
   };
   b += `<path d="${runs(p => p.limit.offtrack)}" fill="none" stroke="${GREY}" stroke-width="1.5" stroke-dasharray="2 4"/>`;
   b += `<path d="${runs((_, i) => lim[i])}" fill="none" stroke="${BLUE}" stroke-width="2.5" stroke-linejoin="round"/>`;
-  // Stretches with no quiet supersonic speed.
+  // Stretches with no quiet supersonic speed, and those where a boom may land.
   P.forEach((p, i) => {
-    if (lim[i] > 1) return;
+    if (lim[i] > 1 && !p.open) return;
     const a = i ? (P[i - 1].km + p.km) / 2 : p.km, z = i < P.length - 1 ? (P[i + 1].km + p.km) / 2 : p.km;
-    b += `<rect x="${X(a)}" y="${B - 6}" width="${Math.max(1, X(z) - X(a))}" height="6" fill="#d63f17"/>`;
+    b += `<rect x="${X(a)}" y="${B - 6}" width="${Math.max(1, X(z) - X(a))}" height="6" fill="${p.open ? GREEN : '#d63f17'}"/>`;
   });
   let edge = -Infinity;
   const last = places.at(-1), endAt = R - last.name.length * 7.6;
@@ -37,10 +38,11 @@ export function profile(route, at, places, pick) {
     b += rule(x, B, x, B + 5) + text(px, B + 20, t.name, 'text-anchor="middle"');
   }
   const x = X(P[at].km), y = lim[at] == null ? B : Y(lim[at]);
-  b += `<g role="slider" tabindex="0" aria-label="Position along the route" aria-valuemin="0" aria-valuemax="${P.length - 1}" aria-valuenow="${at}" aria-valuetext="${int(P[at].km / NMI)} nautical miles from departure, ${lim[at] > 1 ? 'planned limit ' + mach(lim[at]) : 'stay below Mach 1'}">`;
+  b += `<g role="slider" tabindex="0" aria-label="Position along the route" aria-valuemin="0" aria-valuemax="${P.length - 1}" aria-valuenow="${at}" aria-valuetext="${int(P[at].km / NMI)} nautical miles from departure, ${P[at].open ? 'full speed allowed' : lim[at] > 1 ? 'planned limit ' + mach(lim[at]) : 'stay below Mach 1'}">`;
   b += rule(x, T - 6, x, B, `stroke="${INK}" stroke-width="1.5"`) + `<circle class="plane" cx="${x}" cy="${y}" r="9" fill="#d63f17" stroke="#fff" stroke-width="3"/><rect x="${x - 22}" y="${T - 10}" width="44" height="${B - T + 20}" fill="transparent"/></g>`;
   const items = [['Planned limit', `stroke="${BLUE}" stroke-width="2.5"`], ['Edge with no margin', `stroke="${GREY}" stroke-width="1.5" stroke-dasharray="2 4"`]];
   if (lim.some(m => !(m > 1))) items.push(['Stay below Mach 1', 'stroke="#d63f17" stroke-width="6"']);
+  if (P.some(p => p.open)) items.push(['Full speed, a boom may land', `stroke="${GREEN}" stroke-width="6"`]);
   let kx = L, ky = H - 22;
   for (const [name, look] of items) {
     const w = 46 + name.length * 7.2;
@@ -52,7 +54,7 @@ export function profile(route, at, places, pick) {
   const index = px => closest(P.map((_, j) => j), j => Math.abs(X(P[j].km) - px));
   const svg = put('profile', W, H, b, 'Speed limit along the route', px => {
     const p = P[index(px)];
-    return { say: `${int(p.km / NMI)} nautical miles, ${span(p.minutes)} after departure\n${p.planned > 1 ? 'Planned limit ' + mach(p.planned) : 'Stay below Mach 1'}\n${p.limit.buffered > 1 ? `Quiet limit ${mach(p.limit.buffered)} if the forecast is right\n` : ''}${p.limit.offtrack ? `Edge ${mach(p.limit.offtrack)}` : ''}`, mark: rule(X(p.km), T, X(p.km), B) };
+    return { say: `${int(p.km / NMI)} nautical miles, ${span(p.minutes)} after departure\n${p.open ? `Full speed allowed, up to ${mach(p.planned)}` : p.planned > 1 ? 'Planned limit ' + mach(p.planned) : 'Stay below Mach 1'}\n${p.limit.buffered > 1 ? `Quiet limit ${mach(p.limit.buffered)} if the forecast is right\n` : ''}${p.limit.offtrack ? `Edge ${mach(p.limit.offtrack)}` : ''}`, mark: rule(X(p.km), T, X(p.km), B) };
   });
   svg.setAttribute('role', 'group');
   const go = e => { const r = svg.getBoundingClientRect(); pick(index((e.clientX - r.left) * W / r.width)); };
@@ -176,6 +178,6 @@ export function phases(route) {
 
 /** The route as a table, one row for each point. */
 export function table(route, utc) {
-  const rows = route.points.map(p => `<tr><td>${int(p.km / NMI)}</td><td>${utc(p.minutes)}</td><td>${p.lat.toFixed(2)}, ${p.lon.toFixed(2)}</td><td>${int(p.track)}°</td><td>${p.planned > 1 ? down(p.planned) : 'none'}</td><td>${p.limit.buffered > 1 ? down(p.limit.buffered) : 'none'}</td><td>${p.limit.offtrack > 1 ? down(p.limit.offtrack) : 'none'}</td><td>${int(Math.round(p.altitude_ft / 100) * 100)}</td><td>${(Math.floor(p.flown * 1000 + 1e-6) / 1000).toFixed(3)}</td><td>${int(p.ground_speed_kt)}</td><td>${int(p.limit.headwind_kt)}</td></tr>`);
-  $('table').innerHTML = `<table><thead><tr><th>Nautical miles</th><th>Time, UTC</th><th>Position</th><th>Track</th><th>Planned limit, Mach</th><th>Quiet limit if the forecast is right</th><th>Edge with no margin</th><th>Altitude, ft</th><th>Mach flown</th><th>Ground speed, kt</th><th>Headwind, kt</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+  const rows = route.points.map(p => `<tr><td>${int(p.km / NMI)}</td><td>${utc(p.minutes)}</td><td>${p.lat.toFixed(2)}, ${p.lon.toFixed(2)}</td><td>${int(p.track)}°</td><td>${p.planned > 1 ? down(p.planned) : 'none'}${p.open ? ', full speed' : ''}</td><td>${p.land_km > 505 ? 'over 270' : int(p.land_km / NMI)}</td><td>${p.limit.buffered > 1 ? down(p.limit.buffered) : 'none'}</td><td>${p.limit.offtrack > 1 ? down(p.limit.offtrack) : 'none'}</td><td>${int(Math.round(p.altitude_ft / 100) * 100)}</td><td>${(Math.floor(p.flown * 1000 + 1e-6) / 1000).toFixed(3)}</td><td>${int(p.ground_speed_kt)}</td><td>${int(p.limit.headwind_kt)}</td></tr>`);
+  $('table').innerHTML = `<table><thead><tr><th>Nautical miles</th><th>Time, UTC</th><th>Position</th><th>Track</th><th>Planned limit, Mach</th><th>Distance to land, nautical miles</th><th>Quiet limit if the forecast is right</th><th>Edge with no margin</th><th>Altitude, ft</th><th>Mach flown</th><th>Ground speed, kt</th><th>Headwind, kt</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }

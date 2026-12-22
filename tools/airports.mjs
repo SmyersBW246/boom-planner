@@ -11,7 +11,11 @@ const [code, name, city, region, country, lat, lon, kind, flights, feet] =
 const lands = new Intl.DisplayNames('en', { type: 'region' });
 // States and provinces for the United States and Canada, countries for the rest.
 const where = r => ['US', 'CA'].includes(r[country]) ? r[region].slice(3) : lands.of(r[country]);
-const town = r => r[city].replace(/\s*\(.*\)/, '').trim() || r[name].replace(/ (International )?Airport$/, '');
+// Some cities come as "Ingliston, Edinburgh". The part that is in the airport's name is the useful one.
+const town = r => {
+  const parts = r[city].replace(/\s*\(.*\)/, '').split(',').map(p => p.trim()).filter(Boolean);
+  return parts.find(p => r[name].includes(p)) || parts[0] || r[name].replace(/ (International )?Airport$/, '');
+};
 const all = rows.filter(r => r[flights] === 'yes' && ['large_airport', 'medium_airport'].includes(r[kind]) && /^[A-Z]{3}$/.test(r[code]));
 const out = all.filter(r => r[feet] !== '')
   .map(r => [r[code], r[name], town(r), where(r), +(+r[lat]).toFixed(4), +(+r[lon]).toFixed(4), Number(r[feet])])

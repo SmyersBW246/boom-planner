@@ -1,5 +1,5 @@
 // Where files come from on the hosted site.
-import { WASM, TERRAIN, WORKER } from 'names';
+import { WASM, TERRAIN, LAND, PEOPLE, WORKER } from 'names';
 
 const LIMIT = 30000;
 async function get(url, options) {
@@ -17,7 +17,10 @@ async function unpack(r) {
 }
 export const saved = false;
 export const wasm = async () => new Uint8Array(await (await get(WASM)).arrayBuffer());
-export const terrain = async () => new Uint8Array(await (await get(TERRAIN)).arrayBuffer());
+const bytes = async name => new Uint8Array(await (await get(name)).arrayBuffer());
+export const terrain = () => bytes(TERRAIN);
+export const land = () => bytes(LAND);
+export const people = () => bytes(PEOPLE);
 export const manifest = async () => (await get('forecast/manifest.json', { cache: 'no-cache' })).json();
 export const hour = async file => unpack(await get(`forecast/${file}`));
 export const worker = () => new Worker(WORKER);

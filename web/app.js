@@ -12,11 +12,13 @@ import * as evidence from './evidence.js';
 
 const NMI = 1.852, STEP = 100;            // STEP: metres of height between samples for the slow questions
 const ALTITUDES = [60e3, 55e3, 50e3, 45e3, 40e3, 35e3];
-const s = { stops: [airport('DEN'), airport('JFK')], dep: 0, alt: 40000, wave: 300, care: 0.015, heading: 'route', i: -1, mach: null, craft: planes.aircraft[0] };
+const s = { stops: [airport('JFK'), airport('LHR')], dep: 0, alt: 38000, wave: 300, care: 0.015, land: 'quiet', heading: 'route', i: -1, mach: null, craft: planes.standard('overture') };
+// What the flight does over land. It always flies at full speed over open sea.
+const LANDS = { quiet: { open: 'sea' }, slow: { open: 'sea', land: 'slow' }, empty: { open: 'empty' } };
 const MOST = 4; // places to fly over
 const engine = new Engine();
 let keepCompare = false; // a choice made in the comparison should not wipe it
-let path, route, spot, place, away = false, job = 0, looks = 0;
+let path, route, spot, place, job = 0, looks = 0;
 let bends = null, bendsFor = ''; // turning points on each leg, and the choices they were found for
 let shown = null; // the choices behind the results on screen, which can differ from the form for a moment
 let fresh = false; // whether the results match the form
@@ -50,7 +52,7 @@ function settle(ok) {
   for (const id of ['csv', 'json', 'link', 'print', 'bend', 'mach', 'mach-reset']) $(id).disabled = !ok;
 }
 function fail(e) {
-  const why = navigator.onLine === false ? 'You are offline, so the forecast could not be downloaded.' : /reach/.test(e.message) ? 'The forecast ends before this flight does. Choose an earlier departure.' : `${e.message}.`;
+  const why = navigator.onLine === false ? 'You are offline, so the forecast could not be downloaded.' : /reach/.test(e.message) ? (s.dep ? 'The forecast ends before this flight does. Choose an earlier departure.' : 'This flight takes longer than the forecast covers.') : `${e.message}.`;
   error(fresh || !shown ? why : `${why.replace(/[^.]$/, '$&.')} The results below are still for ${shown.stops[0].city} to ${shown.stops.at(-1).city} at ${int(shown.alt)} ft, leaving ${utc(engine.times[shown.dep])}.`);
   $('plan').setAttribute('aria-busy', 'false');
   console.warn(e);
@@ -111,8 +113,6 @@ async function newPath() {
     await track(mine);
     if (mine !== job) return;
     s.i = -1;
-    const water = map.landTest();
-    away = path.points.some(p => !water(p[0], p[1]));
     fitDeparture();
     await plan(mine);
   } catch (e) { if (mine === job) fail(e); }
@@ -134,8 +134,8 @@ async function track(mine) {
 let lost = ''; // said once when a link's turning points had to be dropped
 let searched = false; // the bends came from a search on this forecast, not from a link
 /** Everything a bent path depends on. When one of these changes the path is no longer the right one. */
-const choices = () => JSON.stringify([s.stops.map(a => a.code), engine.times[s.dep], s.alt, s.wave, s.care, planes.toLink(s.craft)]);
-const question = () => ({ hour: s.dep, alt_ft: s.alt, signal_m: metres(), allowance: allowance(), craft: planes.whole(s.craft), fields_ft: fields(s.stops) });
+const choices = () => JSON.stringify([s.stops.map(a => a.code), engine.times[s.dep], s.alt, s.wave, s.care, s.land, planes.toLink(s.craft)]);
+const question = () => ({ hour: s.dep, alt_ft: s.alt, signal_m: metres(), allowance: allowance(), craft: planes.whole(s.craft), fields_ft: fields(s.stops), ...LANDS[s.land] });
 
 const TOO_LATE = 'The forecast ends too soon for that departure, so the latest one that fits is shown.';
 /** A careful ground speed for this aircraft in km/h, with a headwind. */
@@ -174,7 +174,7 @@ async function plan(mine = ++job) {
     const r = await engine.answer({ op: 'flight', ...question() }, alive);
     if (!r || !alive()) return;
     route = r;
-    shown = { stops: s.stops, dep: s.dep, alt: s.alt, wave: s.wave, care: s.care, craft: s.craft, bends };
+    shown = { stops: s.stops, dep: s.dep, alt: s.alt, wave: s.wave, care: s.care, land: s.land, craft: s.craft, bends };
     settle(true);
     error(moved ? TOO_LATE : '');
     $('plan').setAttribute('aria-busy', 'false');
@@ -249,8 +249,10 @@ $('bend').onclick = async () => {
   }
 };
 
-/** Start above the biggest city on the way. */
+/** Start above the biggest city on the way, or half way across the sea when most of the fast flying is there. */
 function startPoint() {
+  const fast = route.points.map((p, i) => ({ i, p })).filter(x => x.p.flown > 1), sea = fast.filter(x => x.p.open);
+  if (sea.length > fast.length / 2) return sea[Math.floor(sea.length / 2)].i;
   let best = -1, at = Math.floor(route.points.length / 2);
   route.points.forEach((p, i) => {
     const c = cityNear(p.lat, p.lon);
@@ -262,7 +264,7 @@ function startPoint() {
 function controls() {
   $('alt').max = Math.min(60e3, Math.floor(s.craft.ceiling_ft / 1e3) * 1e3);
   s.alt = Math.min(s.alt, +$('alt').max);
-  $('dep').value = s.dep; $('alt').value = s.alt; $('signal').value = s.wave; $('care').value = s.care;
+  $('dep').value = s.dep; $('alt').value = s.alt; $('signal').value = s.wave; $('care').value = s.care; $('land').value = s.land;
   const t = engine.times[s.dep];
   $('dep-out').value = utc(t);
   $('dep').setAttribute('aria-valuetext', utc(t));
@@ -281,7 +283,7 @@ async function look() {
   const hour = Math.min(engine.times.length - 1, Math.round(middle.hour));
   $('map').classList.add('busy');
   try {
-    const f = await engine.slow({ op: 'field', hour, heading, alt_ft: alt, signal_m: metres(), allowance: allowance(), step_m: STEP }, () => mine === looks);
+    const f = await engine.slow({ op: 'field', hour, heading, alt_ft: alt, signal_m: metres(), allowance: allowance(), step_m: STEP, near: map.near(), ...LANDS[shown.land] }, () => mine === looks);
     if (f) {
       map.drawField(f);
       map.drawLegend(`Planned Mach limit flying ${compass(heading)} at ${int(alt)} ft, ${utc(engine.times[hour])}`);
@@ -295,22 +297,38 @@ async function look() {
   if (lookAgain) { lookAgain = false; look(); }
 }
 
+/** Share of the flight's distance where a test holds. */
+const part = test => route.points.reduce((n, p, i) => n + (i && test(p) ? p.km - route.points[i - 1].km : 0), 0);
+const miles = km => int(Math.round(km / NMI));
+const landWords = km => km > 505 ? 'more than 270 nautical miles' : `${miles(km)} nautical miles`;
+const overLand = p => p.land_km < 6;
+/** Where the booms of the fast parts land, and what the law says about the parts over land. */
+function boomWords() {
+  const c = route.coast, open = part(p => p.open && p.flown > 1), empty = shown.land === 'empty';
+  $('coast-say').textContent = open < 1 || !c.boom_km ? ''
+    : `Over ${empty ? 'open sea and empty land' : 'open sea'} it flies as fast as the aircraft can, and the boom lands ${empty ? 'where almost nobody lives' : 'on the water'}. ` + (c.over_km > 0 ? `For ${miles(c.over_km)} nautical miles of the flight a boom could reach ${empty ? 'people' : 'land'}, so this plan needs a change of route or altitude.`
+      : `These booms reach up to ${miles(c.boom_km)} nautical miles to the side, and always stop at least ${miles(Math.floor(c.room_km))} short of ${empty ? 'the nearest town or village on our population map' : 'the nearest land'}.`);
+  const land = part(p => overLand(p) && p.flown > 1);
+  $('law').textContent = land < 1 ? '' : `This plan is supersonic over land for ${miles(land)} nautical miles. The United States and Canada do not allow civil aircraft to do that today without special permission, even without a boom on the ground, and many other countries have similar bans. To see the flight without it, set “Over land” to “Stay below Mach 1”.`;
+}
+
 function drawTrip() {
+  map.look(route.points, LANDS[shown.land].open);
   const [a, b] = ends(), names = `${a.city} to ${b.city}`;
   const gain = route.minutes_airliner - route.minutes, share = route.supersonic_share;
   const against = gain >= 1 ? `${span(gain)} faster than` : gain <= -1 ? `${span(-gain)} slower than` : 'about the same as';
   $('headline').textContent = `${names} in ${span(route.minutes)}, ${share < 0.005 ? 'all of it below the speed of sound' : `${against} an ordinary airliner`}`;
-  const quick = route.points.filter(p => p.planned > 1 && p.flown > 1).map(p => p.planned);
-  const open = route.points.some(p => p.planned > 1);
+  const quick = route.points.filter(p => !p.open && p.planned > 1 && p.flown > 1).map(p => p.planned);
+  const open = route.points.some(p => p.planned > 1), sea = part(p => p.open && p.flown > 1) / route.km;
   const what = share < 0.005 ? `${shown.craft.top_mach <= 1 ? 'This aircraft cannot fly faster than sound.' : open ? 'Some of the way has a planned limit above Mach 1, but no stretch at cruise altitude is long enough to be worth speeding up for.' : 'No supersonic speed on this route is safely quiet at this time and altitude.'} It cruises at Mach ${Math.min(shown.craft.subsonic, shown.craft.top_mach).toFixed(2)}, ${against} an ordinary airliner.`
-    : `It is supersonic for ${pct(share)} of the way, reaching ${mach(route.top_mach)}, and stays below the speed of sound for the rest.`;
+    : `It is supersonic for ${pct(share)} of the way, reaching ${mach(route.top_mach)}, and stays below the speed of sound for the rest.${sea > 0.005 && quick.length ? ` ${pct(sea)} of the way is at full speed over ${shown.land === 'empty' ? 'open sea or empty land' : 'open sea'}, and the other supersonic parts keep to the quiet limit.` : ''}`;
   const via = shown.stops.slice(1, -1).map(a => a.city), far = route.km / NMI, reach = shown.craft.range_nmi;
   const low = Math.min(...quick), high = Math.max(...quick);
-  const range = quick.length ? ` The planned limit on those stretches ${down(low) === down(high) ? `is ${mach(low)}` : `runs from ${mach(low)} to ${down(high)}`}.` : '';
-  $('detail').textContent = `${what}${range}${share < 0.005 ? '' : ` The chance that no boom reaches the ground anywhere on the way is about ${Math.floor(quietChance() * 100)}%.`} The route is ${int(route.km / NMI)} nautical miles${via.length ? ` over ${via.length > 1 ? `${via.slice(0, -1).join(', ')} and ${via.at(-1)}` : via[0]}` : ''}${route.shortest ? ', bent to suit the weather' : via.length ? '' : ' on the shortest path'}. Times run from takeoff to landing, without taxi.${reach && far > reach ? ` That is farther than the ${int(reach)} nautical miles this aircraft can fly.` : ''}`;
+  const range = quick.length ? ` The planned limit on ${sea > 0.005 ? 'the quiet parts' : 'those stretches'} ${down(low) === down(high) ? `is ${mach(low)}` : `runs from ${mach(low)} to ${down(high)}`}.` : '';
+  $('detail').textContent = `${what}${range}${share < 0.005 || !quick.length ? '' : ` The chance that no boom reaches the ground ${sea > 0.005 ? 'from the quiet parts' : 'anywhere on the way'} is about ${Math.floor(quietChance() * 100)}%.`} The route is ${int(route.km / NMI)} nautical miles${via.length ? ` over ${via.length > 1 ? `${via.slice(0, -1).join(', ')} and ${via.at(-1)}` : via[0]}` : ''}${route.shortest ? ', bent to suit the weather' : via.length ? '' : ' on the shortest path'}. Times run from takeoff to landing, without taxi.${reach && far > reach ? ` That is farther than the ${int(reach)} nautical miles this aircraft can fly.` : ''}`;
   if (route.fuel && !(route.fuel.holds && route.fuel.enough)) $('detail').textContent += route.fuel.holds ? ' By our estimate it does not carry enough fuel for this flight.' : ` By our estimate its engines cannot hold these speeds at ${int(shown.alt)} ft. A lower altitude may work.`;
   flightWords();
-  $('abroad').hidden = !away;
+  boomWords();
   const towns = [], end = route.points.length - 1;
   route.points.forEach((p, i) => {
     const c = cityNear(p.lat, p.lon);
@@ -363,16 +381,16 @@ function fuelWords() {
 /** Mach taken off every limit because forecasts miss, more for later hours and for a safer whole route. */
 const allowance = (care = s.care) => ({ base: MARGIN.base + care, per_hour: MARGIN.per_hour, age_h: (engine.times[0] - engine.run) / 36e5 });
 
-/** The chance that no boom lands anywhere on the way, from old forecasts checked against the weather that followed. */
+/** The chance that no boom lands from the parts flown at the quiet limit, from old forecasts checked against the weather that followed. */
 function quietChance() {
   const rows = RATES[shown.care].map(r => r.row), late = allowance().age_h;
   const at = (p, col) => { // straight lines between the hours tested, carried on past the last
     const h = Math.max(0, late + p.hour), k = h > rows[1][0] ? rows.length - 2 : 0, [x, y] = [rows[k], rows[k + 1]];
     return Math.max(0, x[col] + (y[col] - x[col]) * (h - x[0]) / (y[0] - x[0]));
   };
-  const fast = route.points.findIndex(p => p.flown > 1);
+  const quiet = p => p.flown > 1 && !p.open, fast = route.points.findIndex(quiet);
   let sum = fast < 0 ? 0 : at(route.points[fast], 1);
-  route.points.forEach((p, i) => { if (i && p.flown > 1) sum += at(p, 2) * (p.km - route.points[i - 1].km) / 1000; });
+  route.points.forEach((p, i) => { if (i && quiet(p)) sum += at(p, 2) * (p.km - route.points[i - 1].km) / 1000; });
   return Math.exp(-sum);
 }
 
@@ -389,7 +407,16 @@ async function newPoint() {
     : `The plan is ${{ takeoff: 'climbing', climb: 'climbing', subsonic: 'below the speed of sound', accelerate: 'speeding up', slow: 'slowing down', descent: 'descending', landing: 'about to land' }[p.phase]} here, at Mach ${p.flown.toFixed(2)} and ${int(Math.round(p.altitude_ft / 100) * 100)} ft.${p.altitude_ft < shown.alt - 100 ? ` The rest of this section is for cruising at ${int(shown.alt)} ft.` : ''}`;
   const l = spot.limit, when = +date(route.depart) + p.minutes * 6e4;
   $('point-title').textContent = `${placeWords(place, p)} at ${utcTime(when)} UTC`;
-  if (l.buffered > 1) {
+  const calm = l.buffered > 1 ? `At the quiet limit it could fly ${fine(l.buffered)} here without a boom landing, if the forecast is right.` : 'No supersonic speed would be quiet here in this weather.';
+  if (p.open) {
+    $('point-limit').textContent = `Full speed is allowed here, up to ${fine(p.planned)}`;
+    $('point-wind').textContent = shown.land === 'empty' ? 'Our population map shows almost nobody within 108 nautical miles, so a boom may land here in this plan.' : `The nearest land is ${landWords(p.land_km)} away, so the boom lands on the water.`;
+    $('point-care').textContent = calm;
+  } else if (p.planned == null && shown.land === 'slow') {
+    $('point-limit').textContent = 'The plan stays below the speed of sound here';
+    $('point-wind').textContent = `You chose to stay below Mach 1 over land${overLand(p) ? '' : `, and the coast is only ${landWords(p.land_km)} away`}.`;
+    $('point-care').textContent = calm;
+  } else if (l.buffered > 1) {
     const hold = p.planned, miss = p.limit.buffered - hold;
     $('point-limit').textContent = hold > 1 ? `The planned limit is ${fine(hold)}` : 'The plan stays below the speed of sound here';
     const kt = Math.floor(Math.max(1, hold) * 100 + 1e-6) / 100 * l.sound_speed_kt - l.headwind_kt, w = Math.abs(l.headwind_kt);
@@ -411,15 +438,18 @@ async function newPoint() {
 async function tryMach() {
   if (!fresh) return;
   const l = spot.limit, p = route.points[s.i], here = spot;
-  const m = Math.min(1.5, Math.max(1.001, s.mach ?? Math.floor((p.planned ?? 1) * 1000 + 1e-6) / 1000));
+  const top = p.open ? Math.max(1.5, shown.craft.top_mach) : 1.5;
+  $('mach').max = top;
+  const m = Math.min(top, Math.max(1.001, s.mach ?? Math.floor((p.planned ?? 1) * 1000 + 1e-6) / 1000));
   const ray = await engine.answer({ op: 'ray', i: s.i, hour: p.hour, alt_ft: shown.alt, signal_m: metres(), heading: l.heading, mach: m });
   if (here !== spot) return;
   $('mach').value = m;
   $('mach-out').value = fine(m);
   $('mach-reset').disabled = s.mach == null;
-  const who = place?.over ? place.name : 'the ground';
+  const sea = p.land_km > 4, who = place?.over ? place.name : sea ? 'the water' : 'the ground';
   let words;
-  if (ray.reaches_ground) words = `Too fast. At this speed the boom reaches ${who}.`;
+  if (p.open && (ray.reaches_ground || m > l.offtrack)) words = shown.land === 'empty' ? 'The boom reaches the ground here, where almost nobody lives.' : `The boom reaches the water here, ${landWords(p.land_km)} from the nearest land.`;
+  else if (ray.reaches_ground) words = `Too fast. At this speed the boom reaches ${who}.`;
   else if (m > l.offtrack) words = 'Too fast. Straight ahead the boom turns back, but off to one side it reaches the ground.';
   else {
     const up = feet(ray.caustic_m - spot.ground_m);
@@ -478,16 +508,37 @@ function returnWords(list) {
   return `Secondary booms also come back down, the nearest ${int(Math.round(first / 16.09344) * 10)} miles away. The strongest lands about ${Math.round(top.minutes)} minutes later at ${top.psf < 0.01 ? 'under 0.01' : `roughly ${top.psf.toFixed(top.psf < 0.15 ? 2 : 1)}`} lb/ft², after turning back at ${int(Math.round(top.peak_m * 3.28084 / 5000) * 5000)} ft${top.peak_m < 25000 ? ', where the jet stream bent it down' : ''}. The orange dots on the map show where they land. This is a rough estimate.`;
 }
 
+/** Secondary booms can come down much farther away than the first one, so see whether any reach land. */
+async function shoreCheck(sea, alive) {
+  const out = $('beyond-route'), n = Math.min(8, sea.length), empty = shown.land === 'empty', far = empty ? engine.people : engine.land;
+  out.textContent = 'Checking whether secondary booms from the full speed parts reach land.';
+  let hit = 0, top = 0;
+  try {
+    for (let k = 0; k < n; k++) {
+      const p = sea[n === 1 ? 0 : Math.round(k * (sea.length - 1) / (n - 1))]; // both ends are nearest the coast
+      const b = await engine.slow(beyondAsk(p.i, p.hour, p.limit.heading, p.flown), alive);
+      if (!b || !alive()) return;
+      if (!b.secondary) { out.textContent = 'Secondary booms could not be checked, because this forecast has no upper air.'; return; }
+      const ashore = b.secondary.filter(x => x.points.some(([lat, lon]) => map.away(far, lat, lon) < 2));
+      if (ashore.length) { hit++; top = Math.max(top, ...ashore.map(x => x.psf)); }
+    }
+    const who = empty ? 'places where people live' : 'land';
+    out.textContent = `Fainter secondary booms can come back down hundreds of miles away. At the ${n} places checked on the full speed parts, ${hit ? `one from ${hit} of them reaches ${who}, at roughly ${top < 0.01 ? 'under 0.01' : top.toFixed(2)} lb/ft² at the strongest. The FAA proposes to allow 0.11` : `none reaches ${who}`}.`;
+  } catch (e) { if (alive()) out.textContent = `Secondary booms could not be checked. ${e.message}.`; }
+}
+
 let routeJob = 0;
 const PLACES = 12;
 /** The same two checks at places along the supersonic part of the flight. */
 async function beyondRoute() {
   const mine = ++routeJob, alive = () => mine === routeJob && fresh, out = $('beyond-route');
-  const fast = route.points.map((p, i) => ({ ...p, i })).filter(p => p.flown > 1.001);
+  const all = route.points.map((p, i) => ({ ...p, i })).filter(p => p.flown > 1.001), fast = all.filter(p => !p.open), sea = all.filter(p => p.open);
   out.textContent = '';
-  if (!fast.length) return;
+  if (sea.length) await shoreCheck(sea, alive);
+  if (!fast.length || !alive()) return;
+  const before = out.textContent && `${out.textContent} `;
   const n = Math.min(PLACES, fast.length), places = Array.from({ length: n }, (_, k) => fast[Math.floor((k + 0.5) * fast.length / n)]);
-  out.textContent = 'Checking the flight for rumble and secondary booms.';
+  out.textContent = `${before}Checking the ${sea.length ? 'quiet parts' : 'flight'} for rumble and secondary booms.`;
   let loud = 0, back = 0, over = 0, room = Infinity, high = true;
   try {
     for (const p of places) {
@@ -500,10 +551,10 @@ async function beyondRoute() {
       if (most) back++;
       if (most > 0.11 || b.rumble?.psf > 0.11) over++;
     }
-    const where = n > 1 ? `the ${n} places checked along the supersonic part` : 'the one place checked on the supersonic part';
+    const where = n > 1 ? `the ${n} places checked along the ${sea.length ? 'quiet' : 'supersonic'} part` : `the one place checked on the ${sea.length ? 'quiet' : 'supersonic'} part`;
     const above = !high ? 'secondary booms could not be checked, because this forecast has no upper air' : back ? `a secondary boom comes back down from ${back} of them` : 'no secondary boom comes back down';
     const under = room < Infinity ? ` Where the boom turns back closest to the ground, fighters with the same room left ${range(measured(room))} lb/ft² of rumble in flight tests.` : '';
-    out.textContent = `At ${where}, ${above}.${under} Theory gives ${loud < 0.01 ? 'under 0.01' : `at most ${loud.toFixed(2)}`} for the rumble. The FAA proposes to allow 0.11.${over ? ` An estimate is above that at ${over}.` : ''}`;
+    out.textContent = `${before}At ${where}, ${above}.${under} Theory gives ${loud < 0.01 ? 'under 0.01' : `at most ${loud.toFixed(2)}`} for the rumble. The FAA proposes to allow 0.11.${over ? ` An estimate is above that at ${over}.` : ''}`;
   } catch (e) { if (alive()) out.textContent = `Rumble and secondary booms could not be checked. ${e.message}.`; }
 }
 
@@ -558,7 +609,7 @@ async function compare() {
   try {
     for (const k of list) {
       $('compare-status').textContent = `Working out departure ${cols.length + 1} of ${list.length}`;
-      const a = await engine.slow({ op: 'compare', hour: k, altitudes: heights(), signal_m: metres(), allowance: allowance(), step_m: STEP, craft: planes.whole(s.craft), fields_ft: fields(s.stops) }, alive);
+      const a = await engine.slow({ op: 'compare', hour: k, altitudes: heights(), signal_m: metres(), allowance: allowance(), step_m: STEP, craft: planes.whole(s.craft), fields_ft: fields(s.stops), ...LANDS[s.land] }, alive);
       if (!a || !alive()) return;
       cols.push({ k, rows: a.rows });
       drawCompare(cols);
@@ -613,6 +664,7 @@ const about = () => ({
   forecast_model: engine.manifest.model, forecast_run_utc: iso(engine.run), planner_version: BUILT,
   airports: shown.stops.map(a => a.code), departure_utc: iso(engine.times[shown.dep]),
   altitude_ft: shown.alt, pressure_wave_length_ft: shown.wave, mach_taken_off_at_forecast_start: +allowance(shown.care).base.toFixed(4), mach_taken_off_per_hour: MARGIN.per_hour,
+  over_land: { quiet: 'quiet limit', slow: 'below Mach 1', empty: 'quiet limit, and full speed over empty land' }[shown.land],
   path: shown.bends ? 'bent to suit the weather' : 'shortest', turning_points: shown.bends?.flat().map(p => p.join('/')),
   aircraft: shown.craft.name, ...Object.fromEntries(Object.entries(planes.figures(shown.craft)).map(([k, v]) => [`aircraft_${k}`, v])),
 });
@@ -622,6 +674,7 @@ const legs = () => route.points.map(p => ({
   planned_limit_mach_at_cruise_altitude: p.planned > 1 ? +(Math.floor(p.planned * 1000) / 1000).toFixed(3) : null,
   quiet_limit_mach_if_the_forecast_is_right: p.limit.buffered > 1 ? +(Math.floor(p.limit.buffered * 1000) / 1000).toFixed(3) : null,
   edge_without_margin_mach: p.limit.offtrack > 1 ? +(Math.floor(p.limit.offtrack * 1000) / 1000).toFixed(3) : null,
+  full_speed_allowed: p.open, distance_to_land_nmi: p.land_km > 505 ? null : +(p.land_km / NMI).toFixed(0),
   phase: p.phase, altitude_ft: Math.round(p.altitude_ft), mach_flown: +(Math.floor(p.flown * 1000 + 1e-6) / 1000).toFixed(3), ground_speed_kt: Math.round(p.ground_speed_kt), headwind_kt: Math.round(p.limit.headwind_kt),
 }));
 $('csv').onclick = () => {
@@ -631,7 +684,7 @@ $('csv').onclick = () => {
 };
 $('json').onclick = () => save(fileName('json'), 'application/json', JSON.stringify({
   ...about(), distance_nmi: +(route.km / NMI).toFixed(1), takeoff_to_landing_minutes: +route.minutes.toFixed(1),
-  ordinary_airliner_minutes: +route.minutes_airliner.toFixed(1), supersonic_share: +route.supersonic_share.toFixed(3), chance_no_boom_lands: Math.floor(quietChance() * 100) / 100,
+  ordinary_airliner_minutes: +route.minutes_airliner.toFixed(1), supersonic_share: +route.supersonic_share.toFixed(3), chance_no_boom_lands_from_quiet_parts: Math.floor(quietChance() * 100) / 100,
   fuel_estimate: route.fuel && { engines_can_hold_the_speeds: route.fuel.holds, enough_fuel: route.fuel.holds ? route.fuel.enough : null,
     fuel_used_lb: fuelLb(route.fuel.used_kg), reserve_lb: fuelLb(route.fuel.reserve_kg), most_fuel_lb: fuelLb(route.fuel.room_kg) },
   phases: route.phases.map(p => ({ phase: p.phase, minutes: +p.minutes.toFixed(1), distance_nmi: +(p.km / NMI).toFixed(1) })), points: legs(),
@@ -649,7 +702,7 @@ $('print').onclick = () => print();
 let planHash = '#plan';
 const OTHERS = { '#methods': 'Methods and limits', '#evidence': 'Studies and checks' };
 function remember() {
-  const q = new URLSearchParams({ route: shown.stops.map(a => a.code).join('-'), leave: iso(engine.times[shown.dep]), alt: shown.alt, wave: shown.wave, margin: shown.care ? 'route' : 'place', craft: planes.toLink(shown.craft), ...(shown.bends && { bends: shown.bends.map(l => l.map(p => p.join(',')).join('_')).join('*') }) });
+  const q = new URLSearchParams({ route: shown.stops.map(a => a.code).join('-'), leave: iso(engine.times[shown.dep]), alt: shown.alt, wave: shown.wave, margin: shown.care ? 'route' : 'place', land: shown.land, craft: planes.toLink(shown.craft), ...(shown.bends && { bends: shown.bends.map(l => l.map(p => p.join(',')).join('_')).join('*') }) });
   planHash = `#${q}`.replaceAll('%3A', ':').replaceAll('%2C', ',');
   document.querySelectorAll('[data-page=plan], a.name').forEach(a => { a.href = planHash; });
   if (!OTHERS[location.hash]) try { history.replaceState(null, '', planHash); } catch { /* not allowed in some viewers */ }
@@ -671,6 +724,7 @@ function recall() {
   s.wave = within('wave', 100, 500, 10) ?? s.wave;
   if (q.get('margin') === 'place') s.care = 0;
   if (q.get('margin') === 'route') s.care = 0.015;
+  if (LANDS[q.get('land')]) s.land = q.get('land');
   s.dep = Math.max(0, engine.times.findIndex(t => t >= Date.now() - 18e5));
   if (saved) s.dep = Math.min(6, engine.times.length - 1);
   if (q.get('leave')) {
@@ -742,6 +796,7 @@ $('dep').oninput = e => { moved = false; s.dep = +e.target.value; controls(); la
 $('alt').oninput = e => { s.alt = +e.target.value; controls(); later(() => plan()); };
 $('signal').oninput = e => { s.wave = +e.target.value; controls(); later(() => plan()); };
 $('care').onchange = e => { s.care = +e.target.value; controls(); later(() => plan()); };
+$('land').onchange = e => { s.land = e.target.value; plan(); };
 $('heading').onchange = e => { s.heading = e.target.value; look(); };
 $('mach').oninput = e => { s.mach = +e.target.value; later(() => tryMach().catch(fail)); };
 $('mach-reset').onclick = () => { s.mach = null; tryMach().catch(fail); $('mach').focus(); };
@@ -763,6 +818,7 @@ writeStops();
 page();
 try {
   await engine.start();
+  map.start({ land: engine.land, people: engine.people });
   $('dep').max = engine.times.length - 1;
   const note = recall();
   writeStops();

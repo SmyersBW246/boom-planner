@@ -1,10 +1,10 @@
-// Answers slow questions (the national map and the comparison) off the page's thread.
+// Answers slow questions (the map and the comparison) off the page's thread.
 import { wrap } from './wasm.js';
 
 let ready;
 onmessage = async ({ data: d }) => {
   if (d.wasm) {
-    ready = wrap(d.wasm).then(x => { x.ask(d.begin); x.add(0, d.terrain); return x; });
+    ready = wrap(d.wasm).then(x => { x.ask(d.begin); x.add(0, d.terrain); x.add(3, d.land); x.add(4, d.people); return x; });
     return;
   }
   try {

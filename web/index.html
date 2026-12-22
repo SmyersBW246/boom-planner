@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Boom planner</title>
-<meta name="description" content="Plan supersonic cruise over the United States without a sonic boom reaching the ground. For research and planning studies.">
+<meta name="description" content="Plan supersonic flights anywhere in the world. Full speed over open sea, and no sonic boom on the ground over land. For research and planning studies.">
 <!--HEAD-->
 </head>
 <body>
@@ -15,7 +15,7 @@
 </header>
 
 <main id="plan">
-  <h1 class="hidden-title">Quiet supersonic flight planner for the United States</h1>
+  <h1 class="hidden-title">Supersonic flight planner for the whole world</h1>
   <div class="desk">
     <form id="form" autocomplete="off">
       <div class="places">
@@ -35,8 +35,9 @@
         <p id="craft-error" class="error" role="alert" hidden></p>
       </div>
       <div class="slide"><label for="dep">Departure</label><output id="dep-out" for="dep"></output><input type="range" id="dep" min="0" max="1" step="1" value="0"><p id="dep-local" class="quiet"></p></div>
-      <div class="slide"><label for="alt">Cruise altitude</label><output id="alt-out" for="alt"></output><input type="range" id="alt" min="30000" max="60000" step="1000" value="40000"></div>
+      <div class="slide"><label for="alt">Cruise altitude</label><output id="alt-out" for="alt"></output><input type="range" id="alt" min="30000" max="60000" step="1000" value="38000"></div>
       <div class="slide"><label for="care">Speed margin</label><select id="care"><option value="0.015">Whole route, safer</option><option value="0">Each place, faster</option></select><p class="quiet">The safer choice flies 0.015 Mach slower, so a boom is less likely to land anywhere on the way.</p></div>
+      <div class="slide"><label for="land">Over land</label><select id="land"><option value="quiet">Fly at the quiet limit</option><option value="slow">Stay below Mach 1</option><option value="empty">Full speed where nobody lives</option></select><p class="quiet">Over open sea it always flies at full speed. The United States and Canada ban supersonic civil flight over land today, so staying below Mach 1 matches their rules. The last choice lets booms land on empty land, which those rules also ban.</p></div>
       <div class="slide"><label for="signal">Pressure wave length</label><output id="signal-out" for="signal"></output><input type="range" id="signal" min="100" max="500" step="10" value="300"><p class="quiet">Length of the aircraft's pressure wave. Longer waves need more room above the ground.</p></div>
     </form>
     <figure class="mapbox">
@@ -44,6 +45,12 @@
       <figcaption>
         <div id="legend"></div>
         <label class="pick">Show limits for flying <select id="heading"></select></label>
+        <details id="grey"><summary>Why are some places grey?</summary>
+          <p>In the grey places no speed above Mach 1 is safely quiet right now, and the reason is the weather.</p>
+          <p>A boom bends back up before it lands only if sound, carried along by the wind, moves faster somewhere below the aircraft than the aircraft moves over the ground. Sound is faster in warm air. So warm air near the ground and a headwind up high leave room to go a little over Mach 1.</p>
+          <p>Cold air near the ground or a strong tailwind up high takes that room away. In winter the jet stream often blows hard to the east, so flying east can be grey while flying west in the same place is not.</p>
+          <p>The planner then takes off a margin because forecasts miss. If what is left is Mach 1.00 or less, the place is grey. Neighboring places can end up at Mach 1.01 and at nothing with only slightly different weather. The colors change with the hour, the altitude and the direction.</p>
+        </details>
       </figcaption>
     </figure>
   </div>
@@ -52,10 +59,11 @@
     <div class="say">
       <h2 id="headline">Working out the route</h2>
       <p id="detail"></p>
+      <p id="coast-say"></p>
       <p id="beyond-route"></p>
       <p id="bend-say" role="status" tabindex="-1"></p>
       <button type="button" id="bend">Find a faster path</button>
-      <p id="abroad" class="quiet" hidden>Part of this route is over water or outside the United States, where other rules can apply.</p>
+      <p id="law" class="quiet"></p>
     </div>
     <div class="take">
       <button type="button" id="csv">Download CSV</button>
@@ -116,7 +124,7 @@
 
 <footer>
   <p><strong>For research and planning studies only. Not for operational flight planning or navigation.</strong></p>
-  <p>A student project by Brewster Smyers, built with AI help. Forecasts from NOAA, which does not endorse this site.</p>
+  <p>A student project by Brewster Smyers, built with AI help. Forecasts from NOAA, which does not endorse this site. Population from <a href="https://hub.worldpop.org/geodata/summary?id=24777">WorldPop</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, turned into distances here. Coasts, borders and cities from Natural Earth.</p>
 </footer>
 <!--SCRIPT-->
 </body>

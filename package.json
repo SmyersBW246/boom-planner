@@ -5,7 +5,6 @@
   "scripts": {
     "web": "cargo build --release -p boom-web --target wasm32-unknown-unknown && node tools/web.mjs",
     "serve": "node tools/serve.mjs",
-    "map": "node tools/map.mjs",
     "test": "node tools/test-web.mjs"
   },
   "devDependencies": {
