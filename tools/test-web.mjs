@@ -5,6 +5,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { build } from 'esbuild';
+import { project } from '../site/project.js';
+import { unproject } from '../web/unproject.js';
 import { wrap } from '../web/wasm.js';
 
 const dir = 'data/sample/national', out = 'dist/web';
@@ -72,15 +74,10 @@ assert.throws(() => places.find('LHR'), /No airport/);
 assert.throws(() => places.find(''), /Enter/);
 
 // 3. The map's projection can be undone, which places every forecast colour.
-globalThis.Path2D = class {};
-globalThis.document = { getElementById: () => null };
-const { unproject } = await bundle('web/map.js', { MAP });
-const { project } = await bundle('site/project.js', {}).catch(() => ({}));
-if (project) for (const a of airports) {
+for (const a of airports) {
   const [lat, lon] = unproject(...project(a[4], a[5]));
   assert.ok(Math.hypot(lat - a[4], lon - a[5]) < 1e-6, a[0]);
 }
-assert.ok(project, 'projection not found');
 
 // 4. The built page loads only its own files, and every one exists.
 for (const [, file] of page.matchAll(/<(?:script|link)[^>]*(?:src|href)="([^"]+)"/g)) {

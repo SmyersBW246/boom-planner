@@ -138,8 +138,8 @@ fn each(grib: Vec<u8>, mut f: impl FnMut(usize, f64, f64, f32)) -> Res<()> {
             .and_then(|d| d.dispatch().map(|v| v.collect::<Vec<f32>>()))
             .map_err(|e| format!("could not decode a field: {e:?}"))?;
         for ((lat, lon), v) in places.zip(values) {
-            let lon = if lon > 180.0 { lon as f64 - 360.0 } else { lon as f64 };
-            f(k, lat as f64, lon, v);
+            let lon = if lon > 180.0 { lon - 360.0 } else { lon };
+            f(k, lat, lon, v);
         }
     }
     Ok(())
