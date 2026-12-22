@@ -33,5 +33,10 @@
 | Secondary booms by season and direction | Liebhardt, DLR, https://elib.dlr.de/215589/ | Opened |
 | Usual pressure of secondary and thermospheric booms | Rogers and Maglieri, Concorde Booms and the Mysterious East Coast Noises, Acoustics Today (2015), https://acousticstoday.org/wp-content/uploads/2015/06/Concorde-Booms-and-the-Mysterious-East-Coast-Noises-Peter-H-Rogers-and-Domenic-J.-Maglieri.pdf | Opened |
 | No secondary boom in a PCBoom study at Mach 1.18 | ASCENT Project 57, 2023 annual report, https://s3.wp.wsu.edu/uploads/sites/2479/2024/05/ASCENT-Project-057-2023-Annual-Report.pdf | Opened |
+| US ban on civil supersonic flight over land, and the offshore rule | 14 CFR 91.817, https://www.law.cornell.edu/cfr/text/14/91.817 | Read |
+| Same ban in Canada (SOR/96-433 section 602.33), and how fast the cutoff Mach changes | Liebhardt, Linke and Knaack, DLR, https://elib.dlr.de/143260/ | Read there. The Canadian regulation itself was not opened |
+| Bans almost everywhere in the early 1970s, Concorde's distance from coasts, booms past the predicted edge | DLR, AIAA 2019-3387, https://elib.dlr.de/127429/ | Read |
+| Coastlines, borders, minor islands | Natural Earth, https://www.naturalearthdata.com | Data used |
+| People per square kilometer, 2020 | WorldPop, https://hub.worldpop.org/geodata/summary?id=24777 (CC BY 4.0), DOI 10.5258/SOTON/WP00647 | Data used |
 
 Earlier work exists, so this project does not claim to be first.

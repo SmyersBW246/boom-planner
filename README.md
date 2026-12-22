@@ -8,6 +8,8 @@ On the evening of December 21, 2026, a jet at 45,000 ft going from Denver to New
 
 Air is colder at cruise altitude than near the ground, and sound travels faster in warm air. A boom heading down speeds up as the air warms, bends, and turns back up before it lands if the jet is slow enough. The limit is set by the fastest layer of air below the jet, counting wind along the flight path. The method comes from two NASA reports from the 1970s, listed in [SOURCES.md](SOURCES.md), and the page keeps a safety distance between the turning height and the ground.
 
+Most supersonic flight happens over the ocean, so the site plans the whole world. More than 200 km from land it flies at full speed and lets the boom land on the water. Nearer land it slows to the quiet limit, or below Mach 1 if you choose that. The United States and Canada ban supersonic civil flight over land today.
+
 ## What I found
 
 | Question | Answer |
@@ -16,6 +18,7 @@ Air is colder at cruise altitude than near the ground, and sound travels faster 
 | New York to Denver, same evening | 134 min against 210 min |
 | How often Mach 1.10 or faster works at all five balloon stations between Denver and New York at once, 2016 to 2026, eastbound | 11.8% of the time, with a 95% range of 9.2 to 14.4% |
 | Same, westbound | 97.9%, with a range of 97.3 to 98.5% |
+| New York to London on December 22, 2026, Boom Overture at 38,000 ft, takeoff to landing | 4 h 12 min, 1 h 35 min faster than an ordinary airliner. Full speed for 46% of the way, and direct booms stop at least 102 nautical miles from land |
 | Difference from the threshold NASA worked out for 31 test passes in 2012 | 0.006 Mach typical, 0.015 at worst |
 | Boom from a jet like Concorde at Mach 1.25, 45,000 ft over New York in the saved forecast | 2.1 lb/ft² along a strip 48 miles wide |
 | Boom pressure here against two worked examples from NASA | within 5% below an SR-71, 10% lower off to the side of a B-58 |
@@ -31,15 +34,15 @@ The way the boom fades to either side of the flight path matches a published res
 
 ## Run it
 
-The site plans flights between any two of 430 airports in the lower 48 states, with up to four places to fly over on the way. Each flight is estimated from takeoff to landing for Concorde, Boom Overture, NASA's X-59, a NASA study airliner or an aircraft with your own figures. It climbs below the speed of sound, speeds up in level flight where a quiet limit exists and slows down before the descent. Planned speeds have the forecast allowance taken off, plus another 0.015 Mach to protect the whole route unless the reader turns that off, and the page gives the chance that no boom lands anywhere on the way. The site also colours the whole map by the fastest planned speed, compares departures and altitudes, looks for a faster path around poor weather, estimates fuel for three of the aircraft, and exports the route as CSV or JSON. "Studies and checks" has the balloon study and the comparisons with NASA's flights and with balloons. Its weather comes straight from NOAA's GFS model, and all the physics runs in the reader's browser, so hosting it only takes a place to put files.
+The site plans flights between any two of 3,206 airports around the world, with up to four places to fly over on the way. Each flight is estimated from takeoff to landing for Concorde, Boom Overture, NASA's X-59, a NASA study airliner or an aircraft with your own figures. It climbs below the speed of sound, speeds up in level flight where a quiet limit exists and slows down before the descent. Planned speeds have the forecast allowance taken off, plus another 0.015 Mach to protect the whole route unless the reader turns that off, and the page gives the chance that no boom lands anywhere on the way. The site also colours the whole map by the fastest planned speed, compares departures and altitudes, looks for a faster path around poor weather, estimates fuel for three of the aircraft, and exports the route as CSV or JSON. "Studies and checks" has the balloon study and the comparisons with NASA's flights and with balloons. Its weather comes straight from NOAA's GFS model, and all the physics runs in the reader's browser, so hosting it only takes a place to put files.
 
-Build it, fetch a forecast (about 22 MB for 49 hours) and open it at http://localhost:8790.
+Build it, fetch a forecast (about 37 MB for a day) and open it at http://localhost:8790.
 
 ```
 rustup target add wasm32-unknown-unknown
 npm ci
 npm run web
-cargo run --release -p boom-ingest -- dist/web/forecast
+cargo run --release -p boom-ingest -- dist/web/forecast --world --hours 24
 npm run serve
 ```
 

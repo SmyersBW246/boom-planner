@@ -44,3 +44,8 @@
 | 2026-12-22 | Secondary booms are traced as rays through weather that changes in all three directions | In air that is the same everywhere a flight below its cutoff cannot send one back, so a layered model would always answer none |
 | 2026-12-22 | Rumble and secondary booms are shown for information and do not lower the planned limit | Both are rough, and NASA's PCBoom may give a better check in January |
 | 2026-12-22 | The upper air is one extra file of about 110 KB for a day | The winds that return the sound are smooth, so a 2 degree grid every 6 hours is enough |
+| 2026-12-22 | The planner covers the whole world with one world forecast, and the US-only grid is gone | Brewster asked for the globe, because most supersonic flight is over the ocean. One grid keeps one set of rules everywhere |
+| 2026-12-22 | Over open sea, 200 km or more from land, the plan flies at full speed and lets the boom land on water | That is how Concorde flew. My reading of the request, told to Brewster and not yet confirmed |
+| 2026-12-22 | Over land the default stays the quiet limit. "Stay below Mach 1" and "Full speed where nobody lives" are choices, and the last starts switched off | The US and Canada ban supersonic civil flight over land, so the page says so beside the choice |
+| 2026-12-22 | The forecast allowance grew by 0.0012 Mach | It covers the coarser world grid |
+| 2026-12-22 | The planner looks ahead by the distance it needs to slow down | It looked 200 km ahead, and Concorde needs about 290 km, so it was still at Mach 1.106 where open sea ended |
