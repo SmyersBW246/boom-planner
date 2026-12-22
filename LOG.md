@@ -13,4 +13,5 @@ Finish the forecast-error study (old forecasts are downloading into `data/raw/ye
 - Page built and checked at desktop, tablet and phone sizes. README, open issues, quiz and automatic checks added.
 - Independent review done, 7 points fixed, studies run again. Details in REVIEWS.md.
 - Balloon study extended to 2016 to 2026, with a range on every share.
+- National planner built on the `site-national` branch: any of 430 airports, a national speed map, a departure comparison and NOAA weather. Hosting is set up and switched off.
 - Boom pressure added and checked against NASA TP-1122's equations and worked examples and one published PCBoom result. All Rust tests pass.

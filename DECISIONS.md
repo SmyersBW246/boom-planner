@@ -14,3 +14,8 @@
 | 2026-12-21 | Boom pressure is worked out for Concorde only | It is the only supersonic airliner with a published shape factor and measurements to check against |
 | 2026-12-21 | Show no pressure within 2 degrees of grazing | The theory gives infinity at the cutoff, and nobody has measured that peak |
 | 2026-12-21 | Ranges on the long-run shares come from leaving out one year at a time | Weather in neighbouring weeks is related, so counting every launch as independent would make the range too narrow |
+| 2026-12-21 | In the national planner every calculation runs in the reader's browser, and the host only serves files | No server to pay for or keep running, and a route typed in never leaves the reader's computer |
+| 2026-12-21 | National planner takes GFS from NOAA directly | Open-Meteo's free service is for non-commercial use, and companies may use this site |
+| 2026-12-21 | Forecast kept every 0.5 degrees out of GFS's 0.25 | 0.45 MB per hour. On 3,394 checks the limit was within 0.009 Mach of the full grid 95% of the time, 0.038 at worst |
+| 2026-12-21 | Ground is the highest point in each 0.1 degree square of GMTED2010 | Errs towards higher ground, which lowers the limit |
+| 2026-12-21 | Publishing needs a person to start it and a switch set to yes | Nothing goes public until Brewster says so |

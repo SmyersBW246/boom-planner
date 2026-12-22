@@ -9,6 +9,7 @@ Each stage was checked before the next began. "Self" means the author of the sta
 | Sources | Self | Each source marked opened or not read in SOURCES.md | "First" claims dropped, since DLR published a year study |
 | Studies | Self | Counts, worst cases, NASA table read from the page images | Caption now says NASA's thresholds came from weather |
 | Page | Self | Finished file's answers against the command line, 7 bad questions, desktop, tablet and phone, lost connection, keyboard | Height axis used the wrong feet constant; altitude label mixed two kinds of altitude; labels overlapped on phones |
+| National planner | Self | 9 answers from the built page against the native program, 5 bad questions, 430 airports, the map projection both ways, the 0.5 degree grid against the full one, desktop, tablet and phone sizes, keyboard, exports, shared links and every source link | Speeds rounded two ways, the speed readout failed on first load, clipped airport names, a "download" label in the saved copy |
 
 ## Independent review
 

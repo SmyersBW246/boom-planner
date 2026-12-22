@@ -12,3 +12,5 @@ Things not settled, most important first.
 8. **Climb, descent and acceleration are not planned.** Focused booms during acceleration are the largest gap for a real flight.
 9. **Pressure reads high for Concorde.** At Mach 1.97 and an assumed 130 t it gives 103 Pa, against 92 Pa from NASA's simplified method and about 78 Pa measured. Off to the side it is 10% below NASA's B-58 example, where the example's distances come from hand-drawn charts.
 10. **Not read:** the IGRA product page and the Plotkin paper.
+11. **The national planner has never run on a real host.** The hosting files are written and only tested on this computer. The free plan's limits should be checked again before launch.
+12. **The national planner covers the lower 48 states only.** Routes near the edge can leave the forecast grid, and the page says so.

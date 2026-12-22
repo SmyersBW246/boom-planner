@@ -97,7 +97,7 @@ async function plan(mine = ++job) {
     for (let k = s.dep; k <= Math.min(engine.times.length - 1, s.dep + Math.ceil(path.km / 900) + 1); k++) hours.push(k);
     if (engine.missing(hours)) {
       $('plan').setAttribute('aria-busy', 'true');
-      status(`Downloading ${mb(engine.missing(hours))} of forecast`);
+      status(saved ? 'Reading the saved forecast' : `Downloading ${mb(engine.missing(hours))} of forecast`);
       await engine.loadAll(hours);
       if (!alive()) return;
     }
@@ -166,7 +166,7 @@ function drawTrip() {
     : `${names} in ${span(route.minutes)}, ${span(gain)} faster than at Mach 0.85`;
   const quick = route.points.filter(p => p.limit.buffered > 1).map(p => p.limit.buffered);
   const what = share > 0.995 ? 'It is supersonic the whole way' : share < 0.005 ? 'The time assumes Mach 0.95 all the way' : `It is supersonic for ${pct(share)} of the way and flies Mach 0.95 for the rest`;
-  const range = quick.length ? `, and the quiet limit ${down(Math.min(...quick)) === down(Math.max(...quick)) ? `is ${mach(quick[0])}` : `runs from ${mach(Math.min(...quick))} to ${down(Math.max(...quick))} where there is one`}` : '';
+  const range = quick.length ? `, and the quiet limit ${down(Math.min(...quick)) === down(Math.max(...quick)) ? `is ${mach(quick[0])}` : `runs from ${mach(Math.min(...quick))} to ${down(Math.max(...quick))}${share <= 0.995 ? ' where there is one' : ''}`}` : '';
   $('detail').textContent = `${what}${range}. The route is ${int(route.km / NMI)} nautical miles${s.stops.length > 2 ? ` over ${s.stops[1].city}` : ' on the shortest path'}. Times cover cruise only, with no climb, descent or taxi.`;
   $('abroad').hidden = !away;
   const towns = [], end = route.points.length - 1;
@@ -275,7 +275,7 @@ function clearCompare() {
   $('grid').innerHTML = '';
   $('compare-status').textContent = '';
   $('compare-go').hidden = false;
-  const { list } = departures(), left = engine.missing(engine.times.map((_, k) => k));
+  const { list } = departures(), left = saved ? 0 : engine.missing(engine.times.map((_, k) => k));
   $('compare-go').textContent = `Compare ${list.length} departures${left ? ` (downloads ${mb(left)})` : ''}`;
 }
 async function compare() {
