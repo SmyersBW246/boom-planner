@@ -25,7 +25,7 @@ jobs:
       - run: cargo build --release -p boom-ingest
       - run: npm run web
       - run: node tools/test-web.mjs
-      - run: target/release/boom-ingest dist/web/forecast
+      - run: target/release/boom-ingest dist/web/forecast --world --hours 24
       - run: npx --yes wrangler@4 deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
