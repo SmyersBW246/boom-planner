@@ -171,7 +171,7 @@ footer { padding: 1.6rem var(--side) 2rem; border-top: 1px solid var(--line); fo
   .bar .name, #status { color: var(--ink); }
   .bar nav, .take, #swap, #add-stop, #craft-more, .places :is(#ready, label[for=ready]), .slide input, .slide .quiet, .sky, .pick, #compare-go, #tip, .trust a { display: none; }
   section, form, .mapbox, .charts, .point-say, footer { padding-inline: 0; }
-  .desk { grid-template-columns: 17rem minmax(0, 1fr); }
+  .desk { grid-template-columns: 17rem minmax(0, 1fr); column-gap: 1.4rem; }
   .places { grid-template-columns: 4.4rem minmax(0, 1fr); }
   .places input { padding: 0; border: 0; font-weight: 600; }
   #vias :is(input:placeholder-shown, label:has(+ input:placeholder-shown)), .compare:has(#compare-go:not([hidden])) { display: none; }

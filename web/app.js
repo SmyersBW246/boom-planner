@@ -102,7 +102,6 @@ async function newPath() {
   error('');
   settle(false);
   path = null;
-  let late = false;
   compareJob++; // an unfinished comparison belongs to the old route
   try {
     const track = await engine.answer(q);
@@ -112,13 +111,20 @@ async function newPath() {
     engine.slow(q).catch(() => {}); // the background copy needs the same track
     const water = map.landTest();
     away = path.points.some(p => !water(p[0], p[1]));
-    const last = Math.max(0, engine.times.length - 1 - Math.ceil(path.km / 650 + 0.5));
-    $('dep').max = last;
-    late = s.dep > last;
-    s.dep = Math.min(s.dep, last);
+    fitDeparture();
     await plan(mine);
-    if (late && fresh && mine === job) error('The forecast ends too soon for that departure, so the latest one that fits is shown.');
   } catch (e) { if (mine === job) fail(e); }
+}
+
+const TOO_LATE = 'The forecast ends too soon for that departure, so the latest one that fits is shown.';
+/** A careful ground speed for this aircraft in km/h, with a headwind. */
+const pace = () => Math.min(650, Math.min(s.craft.subsonic, s.craft.top_mach) * 1000 - 250);
+let moved = false; // the departure was moved and the page has yet to say so
+/** Keeps the departure early enough for the forecast to cover the flight. */
+function fitDeparture() {
+  const last = Math.max(0, engine.times.length - 1 - Math.ceil(path.km / pace() + 0.5));
+  $('dep').max = last;
+  if (s.dep > last) { s.dep = last; moved = true; }
 }
 
 /** The flight at the chosen time, altitude and wave length. */
@@ -131,7 +137,7 @@ async function plan(mine = ++job) {
   keepCompare = false;
   try {
     const hours = [];
-    for (let k = s.dep; k <= Math.min(engine.times.length - 1, s.dep + Math.ceil(path.km / 800) + 1); k++) hours.push(k);
+    for (let k = s.dep; k <= Math.min(engine.times.length - 1, s.dep + Math.ceil(path.km / (pace() + 150)) + 1); k++) hours.push(k);
     if (engine.missing(hours)) {
       $('plan').setAttribute('aria-busy', 'true');
       status(saved ? 'Reading the saved forecast' : `Downloading ${mb(engine.missing(hours))} of forecast`);
@@ -143,7 +149,8 @@ async function plan(mine = ++job) {
     route = r;
     shown = { stops: s.stops, dep: s.dep, alt: s.alt, wave: s.wave, craft: s.craft };
     settle(true);
-    error('');
+    error(moved ? TOO_LATE : '');
+    moved = false;
     $('plan').setAttribute('aria-busy', 'false');
     usual();
     if (s.i < 0 || s.i >= route.points.length) s.i = startPoint();
@@ -207,7 +214,7 @@ function drawTrip() {
   $('headline').textContent = `${names} in ${span(route.minutes)}, ${share < 0.005 ? 'all of it below the speed of sound' : `${against} an ordinary airliner`}`;
   const quick = route.points.filter(p => p.limit.buffered > 1 && p.flown > 1).map(p => p.limit.buffered);
   const open = route.points.some(p => p.limit.buffered > 1);
-  const what = share < 0.005 ? `${shown.craft.top_mach <= 1 ? 'This aircraft cannot fly faster than sound.' : open ? 'Some of the way has a quiet limit above Mach 1, but no stretch at cruise altitude is long enough to be worth speeding up for.' : 'No quiet supersonic speed exists on this route at this time and altitude.'} It cruises at Mach ${shown.craft.subsonic.toFixed(2)}, ${against} an ordinary airliner.`
+  const what = share < 0.005 ? `${shown.craft.top_mach <= 1 ? 'This aircraft cannot fly faster than sound.' : open ? 'Some of the way has a quiet limit above Mach 1, but no stretch at cruise altitude is long enough to be worth speeding up for.' : 'No quiet supersonic speed exists on this route at this time and altitude.'} It cruises at Mach ${Math.min(shown.craft.subsonic, shown.craft.top_mach).toFixed(2)}, ${against} an ordinary airliner.`
     : `It is supersonic for ${pct(share)} of the way, reaching ${mach(route.top_mach)}, and stays below the speed of sound for the rest.`;
   const via = shown.stops.slice(1, -1).map(a => a.city), far = route.km / NMI, reach = shown.craft.range_nmi;
   const low = Math.min(...quick), high = Math.max(...quick);
@@ -330,7 +337,10 @@ function departures() {
   return { every, list: Array.from({ length: Math.ceil(n / every) }, (_, k) => k * every) };
 }
 let compareJob = 0;
-const heights = () => ALTITUDES.filter(a => a <= s.craft.ceiling_ft);
+const heights = () => {
+  const list = ALTITUDES.filter(a => a <= s.craft.ceiling_ft);
+  return list.length ? list : [Math.floor(s.craft.ceiling_ft / 1000) * 1000];
+};
 function clearCompare() {
   compareJob++;
   $('grid').innerHTML = '';
@@ -354,7 +364,7 @@ async function compare() {
     }
     const all = cols.flatMap(c => c.rows.filter(r => r.minutes != null).map(r => ({ ...r, k: c.k, gain: r.minutes_airliner - r.minutes })));
     const best = all.reduce((x, y) => y.gain > x.gain ? y : x, all[0]);
-    $('compare-status').textContent = best ? `The best of these leaves ${utc(engine.times[best.k])} at ${int(best.alt_ft)} ft and saves ${span(best.gain)}.` : 'None of these flights fits inside the forecast.';
+    $('compare-status').textContent = best ? `The best of these leaves ${utc(engine.times[best.k])} at ${int(best.alt_ft)} ft and ${best.gain >= 1 ? `saves ${span(best.gain)}` : best.gain > -1 ? 'takes about as long as an ordinary airliner' : `takes ${span(-best.gain)} longer than an ordinary airliner`}.` : 'None of these flights fits inside the forecast.';
   } catch (e) {
     if (!alive()) return;
     $('compare-status').textContent = `The comparison stopped. ${e.message}.`;
@@ -371,7 +381,8 @@ function drawCompare(cols) {
     if (x.minutes == null) return '<td>–</td>';
     const gain = Math.round(x.minutes_airliner - x.minutes), shade = SHADES.findLastIndex(v => gain >= v);
     const on = c.k === s.dep && x.alt_ft === s.alt;
-    return `<td><button type="button" class="g${shade}" data-at="${c.k},${x.alt_ft}" aria-pressed="${on}" aria-label="${gain} minutes saved leaving ${when} at ${int(x.alt_ft)} feet" title="${gain} min saved, supersonic for ${pct(x.supersonic_share)} of the way">${gain}</button></td>`;
+    const words = gain < 0 ? `${-gain} minutes longer` : `${gain} minutes saved`;
+    return `<td><button type="button" class="g${shade}" data-at="${c.k},${x.alt_ft}" aria-pressed="${on}" aria-label="${words} leaving ${when} at ${int(x.alt_ft)} feet" title="${words}, supersonic for ${pct(x.supersonic_share)} of the way">${gain}</button></td>`;
   };
   $('grid').innerHTML = `<table class="cells"><thead><tr><th scope="col" rowspan="2">Altitude, ft</th>${days.map(d => `<th scope="colgroup" colspan="${d.n}">${d.d}</th>`).join('')}</tr><tr>${cols.map(c => `<th scope="col">${utcTime(engine.times[c.k])}</th>`).join('')}</tr></thead><tbody>${cols[0].rows.map(x => x.alt_ft).map((a, r) => `<tr><th scope="row">${int(a)}</th>${cols.map(c => cell(c, r)).join('')}</tr>`).join('')}</tbody></table>`;
   if (focus) $('grid').querySelector(`[data-at="${focus}"]`)?.focus({ preventScroll: true });
@@ -481,7 +492,12 @@ const later = f => { if (!due) requestAnimationFrame(() => { const g = due; due 
 $('airports').innerHTML = airports.map(a => `<option value="${a.label}">${a.name}</option>`).join('');
 $('heading').innerHTML = '<option value="route">along the route</option>' + POINTS.map((p, i) => `<option value="${i * 45}">${p}</option>`).join('');
 $('form').onsubmit = e => e.preventDefault();
-const showCraft = planes.setup(c => { s.craft = c; showCraft(c); plan(); });
+const showCraft = planes.setup(c => {
+  s.craft = c;
+  showCraft(c);
+  if (path) fitDeparture(); // a slower aircraft needs more of the forecast
+  plan();
+});
 showCraft(s.craft);
 $('ready').innerHTML = '<option value="">a ready-made route</option>' + readyRoutes();
 $('ready').onchange = e => {

@@ -288,6 +288,17 @@ fn flight_time_is_close_to_a_hand_sum() {
     assert_eq!(f["times_supersonic"], 0);
 }
 
+/// A top speed below the subsonic cruise speed holds everywhere.
+#[test]
+fn a_slow_aircraft_never_passes_its_top_speed() {
+    let mut p = planner(12);
+    let mut plane = concorde();
+    plane["top_mach"] = json!(0.8);
+    let f = fly(&mut p, json!([DEN, JFK]), 45e3, plane);
+    // Warmer or colder air on the way moves the Mach number a little at a constant true speed.
+    assert!(f["top_mach"].as_f64().unwrap() <= 0.805, "{}", f["top_mach"]);
+}
+
 #[test]
 fn impossible_aircraft_are_refused_in_plain_words() {
     let mut p = planner(12);

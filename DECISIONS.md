@@ -22,7 +22,7 @@
 | 2026-12-21 | The physics can give a limit for a climbing or descending path, tested by tracing sound all round the shock cone | The flight scenario needs it, and the page was wrong to say climbing below the limit can put a boom on the ground |
 | 2026-12-21 | The safety margin applies in every direction the sound spreads, not only straight ahead | Without it some limits were up to 0.023 Mach too high |
 | 2026-12-21 | A planned flight climbs below the speed of sound and speeds up level at cruise altitude | The quiet limit is for level flight, so this keeps every supersonic part inside what was checked. Concorde sped up while climbing |
-| 2026-12-21 | Go supersonic only for a stretch of at least 200 km | Speeding up and slowing down for less gains almost nothing |
+| 2026-12-21 | Speed up only when the quiet limit stays above Mach 1 for at least 200 km ahead, counting the distance spent speeding up and slowing down | Speeding up and slowing down for less gains almost nothing |
 | 2026-12-21 | Time saved is takeoff to landing against an airliner at Mach 0.85 and 37,000 ft | A cruise-only comparison at the same altitude left out the climb and flattered both |
 | 2026-12-21 | Aircraft with published figures only, and every assumed number is marked | A reader can check or change each one |
 | 2026-12-21 | No boom pressure for climbing, speeding up or descending | The pressure method covers steady flight, and focusing is not worked out |

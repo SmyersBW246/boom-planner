@@ -56,9 +56,10 @@ impl Craft {
             let v = num(q, k)?;
             if (lo..=hi).contains(&v) { Ok(v) } else { Err(format!("{k} must be between {lo} and {hi}")) }
         };
+        let top = get("top_mach", 0.5, 3.0)?;
         Ok(Self {
-            top: get("top_mach", 0.5, 3.0)?,
-            subsonic: get("subsonic", 0.5, 0.98)?,
+            top,
+            subsonic: get("subsonic", 0.5, 0.98)?.min(top),
             ceiling: get("ceiling_ft", 25_000.0, 70_000.0)? * FT,
             takeoff: get("takeoff_kt", 80.0, 250.0)? * KT,
             landing: get("landing_kt", 80.0, 250.0)? * KT,
@@ -178,8 +179,13 @@ impl Session {
             } else {
                 level = true;
                 h = cruise;
-                // The air at the end of this step may be colder, which raises the Mach number.
-                let sound = air.a.min(self.air((x + gs * DT).min(total), h, hour)?.a);
+                // The air a little ahead, or in a forecast hour about to start, may be colder, which
+                // raises the Mach number. Looking half a minute ahead leaves time to slow down for it.
+                let mut sound = air.a;
+                for ahead in [DT, 15.0, 30.0] {
+                    let then = lim.hour(t + ahead).min(self.times.len() - 1);
+                    sound = sound.min(self.air((x + gs * ahead).min(total), h, then)?.a);
+                }
                 let slow = c.subsonic * sound;
                 let bleed = |vi: f64, d: f64| (vi * vi + 2.0 * BRAKE * d.max(0.0) * v / gs).sqrt();
                 // Between two points the lower limit counts, so a point's limit starts at the point before.

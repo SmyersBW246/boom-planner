@@ -1,6 +1,6 @@
 [
-{"id":"concorde","name":"Concorde","top_mach":2.04,"subsonic":0.95,"ceiling_ft":60000,"takeoff_kt":214,"landing_kt":162,"climb_fpm":5000,"range_nmi":2760,
- "note":"Retired in 2003. The range is for Mach 0.95 all the way.","assumed":[],
+{"id":"concorde","name":"Concorde","top_mach":2.04,"subsonic":0.95,"ceiling_ft":60000,"takeoff_kt":214,"landing_kt":162,"climb_fpm":5000,"range_nmi":3550,
+ "note":"Retired in 2003. The range is with full tanks. With a full load it is 2,760 nautical miles.","assumed":[],
  "source":["Heritage Concorde","https://www.heritageconcorde.com/airframe-performance"]},
 {"id":"overture","name":"Boom Overture (planned)","top_mach":1.7,"subsonic":0.95,"ceiling_ft":60000,"takeoff_kt":200,"landing_kt":160,"climb_fpm":4000,"range_nmi":4250,
  "note":"Not built yet, so these are the maker's targets.","assumed":["subsonic","takeoff_kt","landing_kt","climb_fpm"],

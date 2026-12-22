@@ -48,3 +48,19 @@ A separate reviewer, which had not worked on the code, read the national planner
 The website work noticed that the quiet limit kept its margin only for sound heading straight ahead. Sound spreading to the side was only held to the bare edge. The margin now applies in every direction. A new test traces the sound at each angle on 300 random days, and the old code fails it.
 
 On the saved Denver to New York forecast, in twelve directions, the limit drops by 0.003 Mach in the middle case, 0.012 at the 95% mark and 0.023 at most. The balloon study was run again. Eastbound days at Mach 1.10 or faster went from 12.5% to 11.8%, and westbound from 98.1% to 97.9%. The NASA comparison does not use the margin, so it did not change.
+
+## Independent review of whole flights, December 21, 2026
+
+A separate reviewer, which had not worked on the code, read the flight code and recomputed parts of it. It found no fault in the airspeed conversions, the 250 knot rule below 10,000 ft or the climb. The figures for Overture, the X-59 and the NASA study aircraft matched their sources.
+
+| Found | Fixed |
+|---|---|
+| The page said it goes supersonic only when it can stay so for 200 km, but some supersonic stretches were shorter | The rule counts the distance spent speeding up and slowing down, and the page now says so |
+| An aircraft with a top speed below its subsonic speed flew faster than its top speed | The lower of the two now counts, with a test |
+| Concorde's range was the one for a full load | It is now 3,550 nautical miles with full tanks, and the note gives 2,760 with a full load |
+| A highest altitude under 35,000 ft left the departure comparison empty | It now compares at that altitude |
+| The comparison could say it saves a negative number of minutes | It now says how much longer the flight takes |
+| One flight was 0.004 Mach over its limit for a moment | A new forecast hour brought colder air just before a route point. The plan now looks half a minute ahead |
+| A slow aircraft could run out of forecast | The latest departure now depends on the aircraft's speed, and the page says when a departure was moved |
+
+After the fixes, 1,053 flights were checked, which is 27 routes with every aircraft at up to four altitudes and three departure hours. Speeds were compared with the limit wherever the step and the route points on both sides fell in the same forecast hour. The old code went over by more than 0.001 Mach on 2 flights and the new code on none. Steps where the forecast hour changes between two points were left out, since the limit itself changes there.
