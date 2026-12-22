@@ -11,7 +11,7 @@ export function ask(question) {
   const r = x.call(p, q.length);
   const n = new DataView(x.memory.buffer).getUint32(r, true);
   const text = new TextDecoder().decode(new Uint8Array(x.memory.buffer, r + 4, n));
-  x.free(r, n + 4);
+  x.release(r, n + 4);
   const a = JSON.parse(text);
   if (a.error) throw new Error(a.error);
   return a;

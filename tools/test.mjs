@@ -16,7 +16,7 @@ function call(text) {
   const r = x.call(p, q.length);
   const n = new DataView(x.memory.buffer).getUint32(r, true);
   const out = Buffer.from(new Uint8Array(x.memory.buffer, r + 4, n)).toString();
-  x.free(r, n + 4);
+  x.release(r, n + 4);
   return JSON.parse(out);
 }
 function same(a, b, path = '') {
