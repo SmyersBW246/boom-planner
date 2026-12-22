@@ -180,6 +180,25 @@ fn limit_matches_ray_tracing_in_real_weather() {
 }
 
 #[test]
+fn boom_lands_only_above_the_edge() {
+    let mut app = loaded();
+    let mut ask = |q: Value| -> Value { serde_json::from_str(&app.call(&q.to_string())).unwrap() };
+    for heading in [0, 90, 180, 270] {
+        let s = ask(json!({"op":"spot","i":0,"hour":0,"alt_ft":45000,"signal_m":91.4,"heading":heading}));
+        let edge = s["limit"]["offtrack"].as_f64().unwrap().max(1.0);
+        let mut at = |mach: f64| ask(json!({"op":"ray","i":0,"hour":0,"alt_ft":45000,"signal_m":91.4,"heading":heading,"mach":mach}))["boom"].clone();
+        if edge > 1.004 {
+            assert!(at(edge - 0.004).is_null(), "heading {heading}");
+        }
+        let b = at(edge + 0.2);
+        let (l, r) = (b["left_km"].as_f64().unwrap(), b["right_km"].as_f64().unwrap());
+        assert!(l < 0.0 && r > 0.0 && r - l < 150.0, "{b}");
+        assert!((1.0..3.5).contains(&b["psf"].as_f64().unwrap()), "{b}");
+        assert!((0.1..0.5).contains(&b["seconds"].as_f64().unwrap()), "{b}");
+    }
+}
+
+#[test]
 fn buffer_works_on_a_real_sounding() {
     let s = igra::parse(UPTON, 14_000.0);
     let p = s[0].profile.as_ref().unwrap();

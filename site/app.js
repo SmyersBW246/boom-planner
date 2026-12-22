@@ -83,6 +83,14 @@ function newPlace() {
   drawWhy();
 }
 
+/** What lands when the boom gets down, for an aircraft like Concorde. */
+function pressureWords(boom) {
+  if (!boom) return '';
+  const miles = Math.round((boom.right_km - boom.left_km) / 1.609344);
+  if (boom.psf == null || miles < 1) return 'It only grazes the ground here, too close to the edge to work out how strong it is.';
+  return `From an airliner like Concorde: about ${boom.psf.toFixed(1)} lb/ft² of pressure, along a strip ${miles} miles wide. The FAA proposes to allow 0.11.`;
+}
+
 function tryMach() {
   const l = spot.limit, p = route.points[s.i];
   const m = Math.min(1.5, Math.max(1.001, s.mach ?? Number(down(l.buffered ?? 1))));
@@ -101,6 +109,7 @@ function tryMach() {
       : `Too close. The boom turns back only ${up} ft up. A small change in the wind could bring it down.`;
   }
   $('sky-say').textContent = words;
+  $('boom-say').textContent = pressureWords(ray.boom);
   $('mach').setAttribute('aria-valuetext', `${$('mach-out').value}. ${words}`);
   sky.show({
     ray, title: `Cruising at ${int(s.alt)} ft`, groundM: spot.ground_m, cruiseM: spot.cruise_m, safeM: l.safe_m,

@@ -18,7 +18,7 @@ boom forecast DIR OUT.json           forecast against balloons (downloads)";
 /// Downloads with curl, which ships with Windows, macOS and most Linuxes.
 pub fn fetch(url: &str) -> Res<String> {
     let o = Command::new("curl")
-        .args(["-sS", "--max-time", "60", url])
+        .args(["-sS", "--max-time", "240", url])
         .output()
         .map_err(|e| format!("could not run curl: {e}"))?;
     if !o.status.success() {
