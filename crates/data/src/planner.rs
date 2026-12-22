@@ -1,0 +1,195 @@
+//! The website's planner: any route in the contiguous United States, using the
+//! saved national forecast instead of a weather service.
+//!
+//! The page hands over forecast hours as it downloads them (`add_hour`), then
+//! asks questions as JSON. A question that needs an hour not yet loaded is
+//! answered with {"need": hour}.
+use boom_core::route::{distance, EARTH_R};
+use boom_core::{Buffer, Column};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+
+use crate::grid::{self, Hour, Terrain};
+use crate::session::{num, pair, path, settings, Point, Res, Session};
+
+/// Longest distance between points on a route, m.
+const SPACING: f64 = 80_000.0;
+const MISSING: &str = "need this forecast hour";
+
+#[derive(Default)]
+pub struct Planner {
+    terrain: Option<Terrain>,
+    /// Hours loaded, by position in the forecast's list of hours.
+    hours: BTreeMap<usize, Hour>,
+    /// How many hours the forecast has, and when the first one is.
+    count: usize,
+    first: i64,
+    route: Option<Session>,
+}
+
+impl Planner {
+    pub const fn new() -> Self {
+        Self { terrain: None, hours: BTreeMap::new(), count: 0, first: 0, route: None }
+    }
+
+    pub fn add_terrain(&mut self, b: &[u8]) -> Res<()> {
+        self.terrain = Some(Terrain::decode(b)?);
+        Ok(())
+    }
+
+    /// Adds one downloaded hour. Hours must belong to the forecast given in
+    /// the last "forecast" question.
+    pub fn add_hour(&mut self, b: &[u8]) -> Res<()> {
+        let h = Hour::decode(b)?;
+        let k = (h.valid - self.first) / 3600;
+        if (h.valid - self.first) % 3600 != 0 || !(0..self.count as i64).contains(&k) {
+            return Err("this weather file belongs to another forecast".into());
+        }
+        let k = k as usize;
+        if let Some(s) = &mut self.route {
+            for p in &mut s.points {
+                p.hours[k] = h.profile(p.pos.0, p.pos.1);
+            }
+        }
+        self.hours.insert(k, h);
+        Ok(())
+    }
+
+    /// Text in, text out. Errors come back as {"error": "..."}.
+    pub fn call(&mut self, text: &str) -> String {
+        let q = match serde_json::from_str::<Value>(text) {
+            Ok(q) => q,
+            Err(e) => return json!({ "error": format!("bad question: {e}") }).to_string(),
+        };
+        match self.handle(&q) {
+            Ok(v) => v,
+            Err(e) => json!({ "error": e }),
+        }
+        .to_string()
+    }
+
+    fn handle(&mut self, q: &Value) -> Res<Value> {
+        match q["op"].as_str() {
+            Some("forecast") => {
+                self.first = q["first"].as_i64().ok_or("missing first hour")?;
+                self.count = num(q, "count")? as usize;
+                if !(1..=400).contains(&self.count) {
+                    return Err("bad number of hours".into());
+                }
+                self.hours.clear();
+                self.route = None;
+                Ok(json!({}))
+            }
+            Some("path") => self.path(q),
+            Some("field") => self.field(q),
+            Some("compare") => self.compare(q),
+            _ => self.ask(q),
+        }
+    }
+
+    /// Passes a question to the route, turning "not loaded" into {"need": h}.
+    fn ask(&self, q: &Value) -> Res<Value> {
+        let s = self.route.as_ref().ok_or("no route chosen yet")?;
+        match s.ask(q) {
+            Err(e) if e.contains(MISSING) => {
+                let hour = e.rsplit(' ').next().and_then(|n| n.parse::<usize>().ok());
+                Ok(json!({ "need": hour.ok_or(e)? }))
+            }
+            r => r,
+        }
+    }
+
+    /// Sets the route: two to six places as [latitude, longitude].
+    fn path(&mut self, q: &Value) -> Res<Value> {
+        let stops: Vec<(f64, f64)> =
+            q["stops"].as_array().ok_or("no route given")?.iter().map(pair).collect::<Res<_>>()?;
+        if !(2..=6).contains(&stops.len()) {
+            return Err("a route needs two to six places".into());
+        }
+        if stops.windows(2).any(|w| distance(w[0], w[1]) < 50_000.0) {
+            return Err("two places on the route are less than 50 km apart".into());
+        }
+        let terrain = self.terrain.as_ref().ok_or("terrain is not loaded")?;
+        let longest = stops.windows(2).map(|w| distance(w[0], w[1])).fold(0.0, f64::max);
+        let n = (longest / SPACING).ceil() as usize + 1;
+        let south = grid::NORTH - grid::STEP * (grid::ROWS - 1) as f64;
+        let east = grid::WEST + grid::STEP * (grid::COLS - 1) as f64;
+        let half = longest / (n - 1) as f64 / 2.0;
+        let mut points = Vec::new();
+        for (pos, along, course) in path(&stops, n) {
+            if !(south..=grid::NORTH).contains(&pos.0) || !(grid::WEST..=east).contains(&pos.1) {
+                return Err("this route leaves the area covered (24 to 53 N, 126 to 66 W)".into());
+            }
+            let hours = (0..self.count)
+                .map(|k| match self.hours.get(&k) {
+                    Some(h) => h.profile(pos.0, pos.1),
+                    None => Err(format!("{MISSING} {k}")),
+                })
+                .collect();
+            points.push(Point { pos, along, course, ground: highest(terrain, pos, half), hours });
+        }
+        let times = (0..self.count).map(|k| grid::stamp(self.first + 3600 * k as i64)).collect();
+        let s = Session { points, times };
+        let line: Vec<Value> = s.points.iter().map(|p| json!([p.pos.0, p.pos.1, p.ground])).collect();
+        let km = s.points[s.points.len() - 1].along / 1000.0;
+        self.route = Some(s);
+        Ok(json!({ "points": line, "km": km, "hours": self.count }))
+    }
+
+    /// The limit at every grid point for one altitude and direction of flight.
+    /// Rows run from north to south; null where the forecast cannot answer.
+    fn field(&self, q: &Value) -> Res<Value> {
+        let s = settings(q)?;
+        let (hour, heading) = (num(q, "hour")? as usize, num(q, "heading")?);
+        let Some(h) = self.hours.get(&hour) else { return Ok(json!({ "need": hour })) };
+        let terrain = self.terrain.as_ref().ok_or("terrain is not loaded")?;
+        let mut out = Vec::with_capacity(grid::CELLS);
+        for r in 0..grid::ROWS {
+            for c in 0..grid::COLS {
+                let pos = (grid::NORTH - grid::STEP * r as f64, grid::WEST + grid::STEP * c as f64);
+                let one = || -> Option<f64> {
+                    let p = h.profile(pos.0, pos.1).ok()?;
+                    let ground = highest(terrain, pos, 28_000.0).max(p.base());
+                    let col = Column::with_step(&p, ground, p.cruise_height(s.altitude).ok()?, s.step).ok()?;
+                    col.limit(heading, s.buffer).mach_buffered
+                };
+                out.push(one().map(|m| (m * 1e4).round() / 1e4));
+            }
+        }
+        Ok(json!({ "rows": grid::ROWS, "cols": grid::COLS, "north": grid::NORTH, "west": grid::WEST,
+            "step": grid::STEP, "time": grid::stamp(h.valid), "mach": out }))
+    }
+
+    /// Flight time for one departure at several altitudes.
+    fn compare(&self, q: &Value) -> Res<Value> {
+        let mut rows = Vec::new();
+        for ft in q["altitudes"].as_array().ok_or("no altitudes")? {
+            let mut one = q.clone();
+            one["op"] = json!("route");
+            one["alt_ft"] = ft.clone();
+            // An altitude that cannot be flown is left blank, not hidden.
+            rows.push(match self.ask(&one) {
+                Ok(r) if r["need"].is_number() => return Ok(r),
+                Ok(r) => json!({ "alt_ft": ft, "minutes": r["minutes"], "minutes_at_085": r["minutes_at_085"],
+                    "supersonic_share": r["supersonic_share"] }),
+                Err(e) => json!({ "alt_ft": ft, "why": e }),
+            });
+        }
+        Ok(json!({ "rows": rows }))
+    }
+
+    /// Used by checks: the limit at one place straight from the grid.
+    pub fn limit_at(&self, hour: usize, pos: (f64, f64), heading: f64, altitude: f64, buffer: Buffer) -> Res<f64> {
+        let p = self.hours.get(&hour).ok_or(MISSING)?.profile(pos.0, pos.1)?;
+        let cruise = p.cruise_height(altitude).map_err(|e| e.to_string())?;
+        let c = Column::new(&p, p.base(), cruise).map_err(|e| e.to_string())?;
+        c.limit(heading, buffer).mach_buffered.ok_or("no limit".into())
+    }
+}
+
+/// Highest ground within a box reaching `half` metres each way. Raising the
+/// ground can only lower the limit, so taking the highest is the safe side.
+fn highest(t: &Terrain, pos: (f64, f64), half: f64) -> f64 {
+    let d = (half / EARTH_R).to_degrees();
+    t.highest(pos.0, pos.1, d, d / pos.0.to_radians().cos())
+}
