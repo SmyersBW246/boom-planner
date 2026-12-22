@@ -14,3 +14,4 @@ Finish the forecast-error study (old forecasts are downloading into `data/raw/ye
 - Independent review done, 7 points fixed, studies run again. Details in REVIEWS.md.
 - Balloon study extended to 2016 to 2026, with a range on every share.
 - Boom pressure added and checked against NASA TP-1122's equations and worked examples and one published PCBoom result. All Rust tests pass.
+- Limit for climbing and descending paths added to the physics core. It matches equation 2 of NASA TN D-235 and ray tracing of the whole shock cone. Level results did not change. Wording that said climbing lowers the limit was corrected.

@@ -4,7 +4,7 @@ Things not settled, most important first.
 
 1. **No comparison with booms people heard or did not hear.** The NASA check compares against thresholds NASA calculated from weather. The microphone data has not been used.
 2. **The signal length (91.4 m) is not measured for an airliner.** It sets the safety buffer.
-3. **The off-track limit is my own derivation.** It is tested against ray tracing in this repository, but no published version was found. It can only lower the quiet limit, never raise it.
+3. **The off-track limit is my own derivation**, and so is its extension to climbing and descending. Straight ahead in still air the climb result is the same as equation 2 of NASA TN D-235. It is tested against ray tracing in this repository, but no published version was found. It can only lower the quiet limit, never raise it.
 4. **Loudness of the faint rumble below the turning height is not predicted**, so a quiet flight cannot be shown to meet the FAA's proposed 0.11 psf. Pressure is only worked out for booms that land.
 5. **PCBoom has not been run.** The FAA proposal says an operator's tool would have to be checked against a validated one such as PCBoom, or by flight tests, and this has had neither. One published PCBoom result agrees (F-18, Mach 1.255, 36,750 ft, shape across the track only). NASA has the request for the program and expects to decide around January 4, 2027.
 6. **Forecast error was measured at short lead times only.** Later hours in the page may be worse.

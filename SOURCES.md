@@ -12,6 +12,7 @@
 | Balloon soundings and file format | NOAA IGRA v2.2, https://www.ncei.noaa.gov/products/weather-balloon/integrated-global-radiosonde-archive | Data and format file opened; product page not read |
 | Forecasts and terrain | Open-Meteo, https://open-meteo.com (CC BY 4.0) | API used and replies checked |
 | State outlines | us-atlas (US Census Bureau shapes), https://github.com/topojson/us-atlas | Data used |
+| Limit while climbing or descending | NASA TN D-235 (Lina and Maglieri, 1960), https://ntrs.nasa.gov/citations/19860065695 | Pages 8 and 9 read from the scan. Equation 2 matches this code, and one climb test in 1959 agreed with it |
 | City names and populations | Natural Earth populated places, https://www.naturalearthdata.com | Data used |
 | Airport positions | OurAirports, https://ourairports.com/data/ | Data used |
 | Typeface | B612, https://github.com/polarsys/b612 | Used through Fontsource |
