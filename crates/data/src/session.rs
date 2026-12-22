@@ -51,6 +51,17 @@ pub(crate) struct Settings {
     /// Height step of the search for the fastest layer, m. Maps and
     /// comparisons use a coarser one.
     pub(crate) step: f64,
+    /// Mach taken off the limit for the forecast being wrong: a fixed part, a
+    /// part for each hour since the forecast was made, and that age in hours
+    /// at the first hour held.
+    allowance: [f64; 3],
+}
+
+impl Settings {
+    pub(crate) fn care(&self, hour: usize) -> f64 {
+        let [base, per_hour, age] = self.allowance;
+        base + per_hour * (age + hour as f64).max(0.0)
+    }
 }
 
 pub(crate) fn settings(q: &Value) -> Res<Settings> {
@@ -62,7 +73,17 @@ pub(crate) fn settings(q: &Value) -> Res<Settings> {
     if !(0.0..=500.0).contains(&l) {
         return Err("signal length must be between 0 and 500 m".into());
     }
+    let mut allowance = [0.0; 3];
+    if !q["allowance"].is_null() {
+        for (v, k) in allowance.iter_mut().zip(["base", "per_hour", "age_h"]) {
+            *v = num(&q["allowance"], k)?;
+        }
+        if !(0.0..=0.2).contains(&allowance[0]) || !(0.0..=0.01).contains(&allowance[1]) || !(-400.0..=400.0).contains(&allowance[2]) {
+            return Err("the forecast allowance is out of range".into());
+        }
+    }
     Ok(Settings {
+        allowance,
         altitude: ft * FT,
         buffer: Buffer::Signal(l),
         subsonic: q["subsonic"].as_f64().unwrap_or(0.95),
@@ -123,15 +144,15 @@ impl Session {
 
     /// Heading, ground speed and limit when holding `track` at the fastest
     /// allowed speed. The heading depends on the speed and the speed on the
-    /// heading, so repeat until they settle.
-    pub(crate) fn fly(&self, c: &Column, prof: &Profile, track: f64, s: &Settings, fixed: Option<f64>) -> Res<(Limit, f64, f64)> {
+    /// heading, so repeat until they settle. `care` is the forecast allowance.
+    pub(crate) fn fly(&self, c: &Column, prof: &Profile, track: f64, s: &Settings, care: f64, fixed: Option<f64>) -> Res<(Limit, f64, f64)> {
         let l = prof.at(c.cruise);
         let a0 = sound_speed(l.t);
         let mut heading = track;
         let mut out = None;
         for _ in 0..12 {
             let lim = c.limit(heading, s.buffer);
-            let mach = fixed.unwrap_or_else(|| flown(&lim, s));
+            let mach = fixed.unwrap_or_else(|| flown(&lim, care, s));
             let (h, gs) = wind_triangle(track, mach * a0, (l.east, l.north))
                 .ok_or("the wind is too strong to hold this course")?;
             let change = (h - heading + 540.0).rem_euclid(360.0) - 180.0;
@@ -170,7 +191,7 @@ impl Session {
                 for _ in 0..3 {
                     let hour = (depart + arrive / 3600.0).round() as usize;
                     got = self.column(i, hour, s.altitude, s.step).and_then(|(prof, c)| {
-                        let f = self.fly(&c, prof, track, &s, fixed)?;
+                        let f = self.fly(&c, prof, track, &s, s.care(hour), fixed)?;
                         Ok((hour, c.ground, f))
                     });
                     match (&got, last_gs) {
@@ -186,7 +207,7 @@ impl Session {
                     "i": i, "lat": here.pos.0, "lon": here.pos.1, "km": km / 1000.0,
                     "minutes": t / 60.0, "hour": hour, "track": track, "ground_m": ground,
                     "flown": mach, "ground_speed_kt": gs / KT,
-                    "limit": limit_json(&lim),
+                    "limit": limit_json(&lim), "planned": planned(&lim, s.care(hour)),
                 }));
             }
             runs.push((t / 60.0, rows));
@@ -289,11 +310,16 @@ impl Session {
     }
 }
 
-/// The speed to fly: the buffered limit if it is supersonic, up to the
+/// The quiet limit with the forecast allowance taken off.
+pub(crate) fn planned(l: &Limit, care: f64) -> Option<f64> {
+    l.mach_buffered.map(|m| m - care)
+}
+
+/// The speed to fly: the planned limit if it is supersonic, up to the
 /// fastest this aircraft can go, otherwise the
 /// subsonic setting.
-fn flown(l: &Limit, s: &Settings) -> f64 {
-    l.mach_buffered.map(|m| m.min(s.top)).filter(|&m| m > 1.0).unwrap_or(s.subsonic)
+fn flown(l: &Limit, care: f64, s: &Settings) -> f64 {
+    planned(l, care).map(|m| m.min(s.top)).filter(|&m| m > 1.0).unwrap_or(s.subsonic)
 }
 
 pub(crate) fn limit_json(l: &Limit) -> Value {

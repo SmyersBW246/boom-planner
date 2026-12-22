@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 use crate::grid::{self, Hour, Terrain};
-use crate::session::{num, pair, path, settings, Point, Res, Session};
+use crate::session::{num, planned, pair, path, settings, Point, Res, Session};
 
 /// Longest distance between points on a route, m.
 const SPACING: f64 = 80_000.0;
@@ -151,7 +151,7 @@ impl Planner {
                     let p = h.profile(pos.0, pos.1).ok()?;
                     let ground = highest(terrain, pos, 28_000.0).max(p.base());
                     let col = Column::with_step(&p, ground, p.cruise_height(s.altitude).ok()?, s.step).ok()?;
-                    col.limit(heading, s.buffer).mach_buffered
+                    planned(&col.limit(heading, s.buffer), s.care(hour))
                 };
                 out.push(one().map(|m| (m * 1e4).round() / 1e4));
             }

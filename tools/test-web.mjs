@@ -28,7 +28,7 @@ const craft = figures(planes[0]);
 const questions = [
   { op: 'path', stops: [at('DEN'), at('ORD'), at('JFK')] },
   { op: 'route', ...base, reverse: false },
-  { op: 'flight', ...base, craft, fields_ft: [5434, 13] },
+  { op: 'flight', ...base, allowance: { base: 0.02, per_hour: 0.0002, age_h: 5 }, craft, fields_ft: [5434, 13] },
   { op: 'spot', i: 20, ...base, heading: 80 },
   { op: 'ray', i: 20, ...base, heading: 80, mach: 1.03 },
   { op: 'ray', i: 20, ...base, heading: 80, mach: 1.3 },

@@ -145,7 +145,7 @@ async function plan(mine = ++job) {
       await engine.loadAll(hours);
       if (!alive()) return;
     }
-    const r = await engine.answer({ op: 'flight', hour: s.dep, alt_ft: s.alt, signal_m: metres(), craft: planes.figures(s.craft), fields_ft: fields(s.stops) }, alive);
+    const r = await engine.answer({ op: 'flight', hour: s.dep, alt_ft: s.alt, signal_m: metres(), allowance: allowance(), craft: planes.figures(s.craft), fields_ft: fields(s.stops) }, alive);
     if (!r || !alive()) return;
     route = r;
     shown = { stops: s.stops, dep: s.dep, alt: s.alt, wave: s.wave, craft: s.craft };
@@ -193,10 +193,10 @@ async function look() {
   const hour = Math.min(engine.times.length - 1, Math.round(middle.hour));
   $('map').classList.add('busy');
   try {
-    const f = await engine.slow({ op: 'field', hour, heading, alt_ft: alt, signal_m: metres(), step_m: STEP }, () => mine === looks);
+    const f = await engine.slow({ op: 'field', hour, heading, alt_ft: alt, signal_m: metres(), allowance: allowance(), step_m: STEP }, () => mine === looks);
     if (f) {
       map.drawField(f);
-      map.drawLegend(`Fastest quiet Mach number flying ${compass(heading)} at ${int(alt)} ft, ${utc(engine.times[hour])}`);
+      map.drawLegend(`Planned Mach limit flying ${compass(heading)} at ${int(alt)} ft, ${utc(engine.times[hour])}`);
     }
   } catch (e) {
     map.drawLegend('The map colours could not be worked out.');
@@ -212,13 +212,13 @@ function drawTrip() {
   const gain = route.minutes_airliner - route.minutes, share = route.supersonic_share;
   const against = gain >= 1 ? `${span(gain)} faster than` : gain <= -1 ? `${span(-gain)} slower than` : 'about the same as';
   $('headline').textContent = `${names} in ${span(route.minutes)}, ${share < 0.005 ? 'all of it below the speed of sound' : `${against} an ordinary airliner`}`;
-  const quick = route.points.filter(p => p.limit.buffered > 1 && p.flown > 1).map(p => p.limit.buffered);
-  const open = route.points.some(p => p.limit.buffered > 1);
-  const what = share < 0.005 ? `${shown.craft.top_mach <= 1 ? 'This aircraft cannot fly faster than sound.' : open ? 'Some of the way has a quiet limit above Mach 1, but no stretch at cruise altitude is long enough to be worth speeding up for.' : 'No quiet supersonic speed exists on this route at this time and altitude.'} It cruises at Mach ${Math.min(shown.craft.subsonic, shown.craft.top_mach).toFixed(2)}, ${against} an ordinary airliner.`
+  const quick = route.points.filter(p => p.planned > 1 && p.flown > 1).map(p => p.planned);
+  const open = route.points.some(p => p.planned > 1);
+  const what = share < 0.005 ? `${shown.craft.top_mach <= 1 ? 'This aircraft cannot fly faster than sound.' : open ? 'Some of the way has a planned limit above Mach 1, but no stretch at cruise altitude is long enough to be worth speeding up for.' : 'No supersonic speed on this route is safely quiet at this time and altitude.'} It cruises at Mach ${Math.min(shown.craft.subsonic, shown.craft.top_mach).toFixed(2)}, ${against} an ordinary airliner.`
     : `It is supersonic for ${pct(share)} of the way, reaching ${mach(route.top_mach)}, and stays below the speed of sound for the rest.`;
   const via = shown.stops.slice(1, -1).map(a => a.city), far = route.km / NMI, reach = shown.craft.range_nmi;
   const low = Math.min(...quick), high = Math.max(...quick);
-  const range = quick.length ? ` The quiet limit on those stretches ${down(low) === down(high) ? `is ${mach(low)}` : `runs from ${mach(low)} to ${down(high)}`}.` : '';
+  const range = quick.length ? ` The planned limit on those stretches ${down(low) === down(high) ? `is ${mach(low)}` : `runs from ${mach(low)} to ${down(high)}`}.` : '';
   $('detail').textContent = `${what}${range} The route is ${int(route.km / NMI)} nautical miles${via.length ? ` over ${via.length > 1 ? `${via.slice(0, -1).join(', ')} and ${via.at(-1)}` : via[0]}` : ' on the shortest path'}. Times run from takeoff to landing, without taxi.${reach && far > reach ? ` That is farther than the ${int(reach)} nautical miles this aircraft can fly.` : ''}`;
   flightWords();
   $('abroad').hidden = !away;
@@ -243,6 +243,9 @@ function flightWords() {
   chart.phases(route);
 }
 
+/** Mach taken off every limit because forecasts miss, more for later hours. */
+const allowance = () => ({ ...MARGIN, age_h: (engine.times[0] - engine.run) / 36e5 });
+
 /** A Mach number to three decimals, rounded down. */
 const fine = m => `Mach ${(Math.floor(m * 1000 + 1e-6) / 1000).toFixed(3)}`;
 
@@ -257,13 +260,14 @@ async function newPoint() {
   const l = spot.limit, when = +date(route.depart) + p.minutes * 6e4;
   $('point-title').textContent = `${placeWords(place, p)} at ${utcTime(when)} UTC`;
   if (l.buffered > 1) {
-    $('point-limit').textContent = `The quiet limit is ${fine(l.buffered)}`;
-    const kt = Math.floor(l.buffered * 100 + 1e-6) / 100 * l.sound_speed_kt - l.headwind_kt, w = Math.abs(l.headwind_kt);
-    $('point-wind').textContent = `That is ${int(kt)} knots over the ground. ` + (w < 5 ? 'There is almost no wind along the path.'
+    const hold = p.planned, miss = p.limit.buffered - hold;
+    $('point-limit').textContent = hold > 1 ? `The planned limit is ${fine(hold)}` : 'The plan stays below the speed of sound here';
+    const kt = Math.floor(Math.max(1, hold) * 100 + 1e-6) / 100 * l.sound_speed_kt - l.headwind_kt, w = Math.abs(l.headwind_kt);
+    $('point-wind').textContent = `${hold > 1 ? 'That' : 'Mach 1'} is ${int(kt)} knots over the ground. ` + (w < 5 ? 'There is almost no wind along the path.'
       : l.headwind_kt < 0 ? `${article(w)} ${int(w)} knot tailwind already carries the aircraft, which leaves less room to go faster.`
         : `${article(w)} ${int(w)} knot headwind slows it over the ground, which allows a higher Mach number.`);
-    const ahead = Math.max(0, (when - engine.run) / 36e5), miss = MARGIN.base + MARGIN.per_hour * ahead, hold = l.buffered - miss;
-    $('point-care').textContent = `This is ${int(ahead)} hours into the forecast. In 95% of checks against weather balloons, a limit that far ahead was at most ${miss.toFixed(3)} Mach too fast. ${hold > 1 ? `Planning for ${fine(hold)} leaves room for that.` : 'Allowing for that leaves no supersonic speed here.'} With no safety margin above the ground at all, the edge is ${fine(l.offtrack)}.`;
+    const ahead = Math.max(0, (when - engine.run) / 36e5);
+    $('point-care').textContent = `With a perfect forecast the quiet limit would be ${fine(l.buffered)}. This is ${int(ahead)} hours into the forecast, and in 95% of checks against weather balloons a limit that far ahead was at most ${miss.toFixed(3)} Mach too fast, so the plan ${hold > 1 ? 'takes that off' : 'has no room for a supersonic speed'}. With no safety margin above the ground at all, the edge is ${fine(l.offtrack)}.`;
   } else {
     $('point-limit').textContent = 'No supersonic speed is quiet here';
     $('point-wind').textContent = 'Sound travels too slowly in the air below for this height and direction. Another altitude, time or direction may work.';
@@ -277,7 +281,7 @@ async function newPoint() {
 async function tryMach() {
   if (!fresh) return;
   const l = spot.limit, p = route.points[s.i], here = spot;
-  const m = Math.min(1.5, Math.max(1.001, s.mach ?? Math.floor((l.buffered ?? 1) * 1000 + 1e-6) / 1000));
+  const m = Math.min(1.5, Math.max(1.001, s.mach ?? Math.floor((p.planned ?? 1) * 1000 + 1e-6) / 1000));
   const ray = await engine.answer({ op: 'ray', i: s.i, hour: p.hour, alt_ft: shown.alt, signal_m: metres(), heading: l.heading, mach: m });
   if (here !== spot) return;
   $('mach').value = m;
@@ -357,7 +361,7 @@ async function compare() {
   try {
     for (const k of list) {
       $('compare-status').textContent = `Working out departure ${cols.length + 1} of ${list.length}`;
-      const a = await engine.slow({ op: 'compare', hour: k, altitudes: heights(), signal_m: metres(), step_m: STEP, craft: planes.figures(s.craft), fields_ft: fields(s.stops) }, alive);
+      const a = await engine.slow({ op: 'compare', hour: k, altitudes: heights(), signal_m: metres(), allowance: allowance(), step_m: STEP, craft: planes.figures(s.craft), fields_ft: fields(s.stops) }, alive);
       if (!a || !alive()) return;
       cols.push({ k, rows: a.rows });
       drawCompare(cols);
@@ -415,7 +419,8 @@ const about = () => ({
 const legs = () => route.points.map(p => ({
   distance_nmi: +(p.km / NMI).toFixed(1), time_utc: iso(+date(route.depart) + p.minutes * 6e4), latitude: +p.lat.toFixed(4), longitude: +p.lon.toFixed(4),
   track_deg: +p.track.toFixed(1), ground_ft: Math.round(p.ground_m * 3.28084),
-  quiet_limit_mach_at_cruise_altitude: p.limit.buffered > 1 ? +(Math.floor(p.limit.buffered * 1000) / 1000).toFixed(3) : null,
+  planned_limit_mach_at_cruise_altitude: p.planned > 1 ? +(Math.floor(p.planned * 1000) / 1000).toFixed(3) : null,
+  quiet_limit_mach_if_the_forecast_is_right: p.limit.buffered > 1 ? +(Math.floor(p.limit.buffered * 1000) / 1000).toFixed(3) : null,
   edge_without_margin_mach: p.limit.offtrack > 1 ? +(Math.floor(p.limit.offtrack * 1000) / 1000).toFixed(3) : null,
   phase: p.phase, altitude_ft: Math.round(p.altitude_ft), mach_flown: +(Math.floor(p.flown * 1000 + 1e-6) / 1000).toFixed(3), ground_speed_kt: Math.round(p.ground_speed_kt), headwind_kt: Math.round(p.limit.headwind_kt),
 }));
@@ -537,8 +542,8 @@ addEventListener('resize', () => {
   later(redraw);
 });
 
-$('trust-say').textContent = `The physics was checked against NASA flight tests and balloon measurements. Weather forecasts miss. In 95% of checks a day ahead, the limit was at most ${(MARGIN.base + MARGIN.per_hour * 24).toFixed(3)} Mach too fast. The speeds in the plan do not allow for that, so each point shows a lower speed that does.`;
-map.drawLegend('Fastest quiet Mach number');
+$('trust-say').textContent = `The physics was checked against NASA flight tests and balloon measurements. Weather forecasts miss. In 95% of checks a day ahead, the limit was at most ${(MARGIN.base + MARGIN.per_hour * 24).toFixed(3)} Mach too fast. Every planned speed has that taken off.`;
+map.drawLegend('Planned Mach limit');
 writeStops();
 page();
 try {
