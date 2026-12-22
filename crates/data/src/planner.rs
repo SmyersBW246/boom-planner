@@ -1,5 +1,5 @@
-//! The website's planner: any route in the contiguous United States, using the
-//! saved national forecast instead of a weather service.
+//! The website's planner: any route in the contiguous United States, using a
+//! saved forecast instead of a weather service.
 //!
 //! The page hands over forecast hours as it downloads them (`add_hour`), then
 //! asks questions as JSON. A question that needs an hour not yet loaded is
@@ -9,7 +9,7 @@ use boom_core::{Buffer, Column, Profile};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
-use crate::grid::{self, Hour, Terrain, Upper};
+use crate::grid::{self, Frames, Grid, Hour, Terrain, Upper, US};
 use crate::session::{num, planned, pair, path, settings, Point, Res, Session};
 
 /// Longest distance between points on a route, m.
@@ -21,10 +21,12 @@ pub struct Planner {
     pub(crate) terrain: Option<Terrain>,
     /// The air above 20 km, downloaded only when a question needs it.
     pub(crate) upper: Option<Upper>,
-    /// Hours loaded, by position in the forecast's list of hours.
-    pub(crate) hours: BTreeMap<usize, Hour>,
-    /// How many hours the forecast has, and when the first one is.
+    /// Weather files loaded, by whole hours after the forecast's first one.
+    hours: BTreeMap<usize, Hour>,
+    /// How many hours the forecast covers, how many apart its files are, and
+    /// when the first one is.
     count: usize,
+    every: usize,
     first: i64,
     /// The chosen places, and the route through them.
     stops: Vec<(f64, f64)>,
@@ -33,7 +35,7 @@ pub struct Planner {
 
 impl Planner {
     pub const fn new() -> Self {
-        Self { terrain: None, upper: None, hours: BTreeMap::new(), count: 0, first: 0, stops: Vec::new(), route: None }
+        Self { terrain: None, upper: None, hours: BTreeMap::new(), count: 0, every: 1, first: 0, stops: Vec::new(), route: None }
     }
 
     pub fn add_terrain(&mut self, b: &[u8]) -> Res<()> {
@@ -51,17 +53,38 @@ impl Planner {
     pub fn add_hour(&mut self, b: &[u8]) -> Res<()> {
         let h = Hour::decode(b)?;
         let k = (h.valid - self.first) / 3600;
-        if (h.valid - self.first) % 3600 != 0 || !(0..self.count as i64).contains(&k) {
+        if (h.valid - self.first) % (3600 * self.every as i64) != 0 || !(0..self.count as i64).contains(&k)
+            || self.hours.values().next().is_some_and(|o| o.grid != h.grid) {
             return Err("this weather file belongs to another forecast".into());
         }
         let k = k as usize;
-        if let Some(s) = &mut self.route {
+        self.hours.insert(k, h);
+        let mut route = self.route.take();
+        if let Some(s) = &mut route {
             for p in s.points.iter_mut().chain(s.direct.iter_mut().flat_map(|d| d.points.iter_mut())) {
-                p.hours[k] = h.profile(p.pos.0, p.pos.1);
+                // The hours between this file and its neighbours may now be known too.
+                for t in (k + 1).saturating_sub(self.every)..(k + self.every).min(self.count) {
+                    p.hours[t] = self.air(t).and_then(|a| a.profile(p.pos.0, p.pos.1));
+                }
             }
         }
-        self.hours.insert(k, h);
+        self.route = route;
         Ok(())
+    }
+
+    /// The weather at an hour, or an error naming the file still needed.
+    pub(crate) fn air(&self, hour: usize) -> Res<Frames<'_>> {
+        if hour >= self.count { return Err("the forecast does not reach this time".into()); }
+        let get = |k: usize| self.hours.get(&k).ok_or_else(|| format!("{MISSING} {k}"));
+        let k = hour - hour % self.every;
+        let before = get(k)?;
+        if k == hour { return Ok(Frames::one(before)); }
+        Ok(Frames::between(before, get(k + self.every)?, (hour - k) as f64 / self.every as f64))
+    }
+
+    /// The area the loaded weather covers.
+    fn grid(&self) -> &'static Grid {
+        self.hours.values().next().map_or(&US, |h| h.grid)
     }
 
     /// Text in, text out. Errors come back as {"error": "..."}.
@@ -82,7 +105,9 @@ impl Planner {
             Some("forecast") => {
                 self.first = q["first"].as_i64().ok_or("missing first hour")?;
                 self.count = num(q, "count")? as usize;
-                if !(1..=400).contains(&self.count) {
+                self.every = q["every"].as_u64().unwrap_or(1) as usize;
+                // The last hour has to be a stored one.
+                if !(1..=400).contains(&self.count) || !(1..=6).contains(&self.every) || !(self.count - 1).is_multiple_of(self.every) {
                     return Err("bad number of hours".into());
                 }
                 self.hours.clear();
@@ -113,10 +138,7 @@ impl Planner {
 
     /// The air over a place, and the highest ground near it.
     pub(crate) fn weather(&self, hour: usize, pos: (f64, f64)) -> Res<(Profile, f64)> {
-        if hour >= self.count { return Err("the forecast does not reach this time".into()); }
-        let h = self.hours.get(&hour).ok_or_else(|| format!("{MISSING} {hour}"))?;
-        if !covered(pos) { return Err("outside the area covered".into()); }
-        Ok((h.profile(pos.0, pos.1)?, highest(self.terrain.as_ref().ok_or("terrain is not loaded")?, pos, SPACING / 2.0)))
+        Ok((self.air(hour)?.profile(pos.0, pos.1)?, highest(self.terrain.as_ref().ok_or("terrain is not loaded")?, pos, SPACING / 2.0)))
     }
 
     /// Sets the route: two to six places as [latitude, longitude], and for each
@@ -173,13 +195,13 @@ impl Planner {
         let half = longest / (n - 1) as f64 / 2.0;
         let mut points = Vec::new();
         for (pos, along, course) in path(&stops, n) {
-            if !covered(pos) {
+            if self.grid().spot(pos.0, pos.1).is_none() {
                 return Err("this route leaves the area covered (24 to 53 N, 126 to 66 W)".into());
             }
             let hours = (0..self.count)
-                .map(|k| match self.hours.get(&k) {
-                    Some(h) if hours.contains(&k) => h.profile(pos.0, pos.1),
-                    None => Err(format!("{MISSING} {k}")),
+                .map(|k| match self.air(k) {
+                    Ok(a) if hours.contains(&k) => a.profile(pos.0, pos.1),
+                    Err(e) => Err(e),
                     _ => Err("outside the hours looked at".into()),
                 })
                 .collect();
@@ -194,23 +216,24 @@ impl Planner {
     fn field(&self, q: &Value) -> Res<Value> {
         let s = settings(q)?;
         let (hour, heading) = (num(q, "hour")? as usize, num(q, "heading")?);
-        let Some(h) = self.hours.get(&hour) else { return Ok(json!({ "need": hour })) };
+        let h = match self.air(hour) { Ok(h) => h, e => return needs(e.map(|_| Value::Null)) };
         let terrain = self.terrain.as_ref().ok_or("terrain is not loaded")?;
-        let mut out = Vec::with_capacity(grid::CELLS);
-        for r in 0..grid::ROWS {
-            for c in 0..grid::COLS {
-                let pos = (grid::NORTH - grid::STEP * r as f64, grid::WEST + grid::STEP * c as f64);
+        let g = h.grid();
+        let mut out = Vec::with_capacity(g.cells());
+        for r in 0..g.rows {
+            for c in 0..g.cols {
+                let pos = g.place(r, c);
                 let one = || -> Option<f64> {
                     let p = h.profile(pos.0, pos.1).ok()?;
-                    let ground = highest(terrain, pos, 28_000.0).max(p.base());
+                    let ground = highest(terrain, pos, 56_000.0 * g.step).max(p.base());
                     let col = Column::with_step(&p, ground, p.cruise_height(s.altitude).ok()?, s.step).ok()?;
                     planned(&col.limit(heading, s.buffer), s.care(hour))
                 };
                 out.push(one().map(|m| (m * 1e4).round() / 1e4));
             }
         }
-        Ok(json!({ "rows": grid::ROWS, "cols": grid::COLS, "north": grid::NORTH, "west": grid::WEST,
-            "step": grid::STEP, "time": grid::stamp(h.valid), "mach": out }))
+        Ok(json!({ "rows": g.rows, "cols": g.cols, "north": g.north, "west": g.west,
+            "step": g.step, "time": grid::stamp(h.valid()), "mach": out }))
     }
 
     /// Flight time for one departure at several altitudes.
@@ -236,17 +259,11 @@ impl Planner {
 
     /// Used by checks: the limit at one place straight from the grid.
     pub fn limit_at(&self, hour: usize, pos: (f64, f64), heading: f64, altitude: f64, buffer: Buffer) -> Res<f64> {
-        let p = self.hours.get(&hour).ok_or(MISSING)?.profile(pos.0, pos.1)?;
+        let p = self.air(hour)?.profile(pos.0, pos.1)?;
         let cruise = p.cruise_height(altitude).map_err(|e| e.to_string())?;
         let c = Column::new(&p, p.base(), cruise).map_err(|e| e.to_string())?;
         c.limit(heading, buffer).mach_buffered.ok_or("no limit".into())
     }
-}
-
-fn covered(pos: (f64, f64)) -> bool {
-    let south = grid::NORTH - grid::STEP * (grid::ROWS - 1) as f64;
-    let east = grid::WEST + grid::STEP * (grid::COLS - 1) as f64;
-    (south..=grid::NORTH).contains(&pos.0) && (grid::WEST..=east).contains(&pos.1)
 }
 
 /// Turns "not loaded" into {"need": h}, so the page can fetch that hour and ask again.
@@ -264,5 +281,5 @@ fn needs(r: Res<Value>) -> Res<Value> {
 /// ground can only lower the limit, so taking the highest is the safe side.
 fn highest(t: &Terrain, pos: (f64, f64), half: f64) -> f64 {
     let d = (half / EARTH_R).to_degrees();
-    t.highest(pos.0, pos.1, d, d / pos.0.to_radians().cos())
+    t.highest(pos.0, pos.1, d, (d / pos.0.to_radians().cos().max(1e-6)).min(180.0))
 }

@@ -6,7 +6,7 @@ use boom_core::secondary::{landings, Block, Kind};
 use boom_core::Column;
 use serde_json::{json, Value};
 
-use crate::planner::{Planner, MISSING};
+use crate::planner::Planner;
 use crate::session::{num, settings, Res, CRAFT, PSF};
 
 /// The block of weather around the aircraft: half its width (m), and columns each way.
@@ -25,7 +25,7 @@ impl Planner {
             return Err("there is no shock wave at or below Mach 1".into());
         }
         let (prof, c) = route.column(i, hour, s.altitude, Column::STEP)?;
-        let air = self.hours.get(&hour).ok_or_else(|| format!("{MISSING} {hour}"))?;
+        let air = self.air(hour)?;
         // A forecast without the upper air still has the rumble.
         let low = q["low"] == true;
         if self.upper.is_none() && !low {

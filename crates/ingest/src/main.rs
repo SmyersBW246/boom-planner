@@ -1,18 +1,20 @@
 //! Makes the website's weather files from NOAA's GFS forecast.
 //!
 //! boom-ingest OUT_DIR [--hours 48] [--run YYYYMMDDHH] [--source nomads|s3]
+//! boom-ingest OUT_DIR --world [--hours 48] [--run YYYYMMDDHH]
 //! boom-ingest ask DIR JSON...
 //! boom-ingest past DIR     old forecasts for the error study, 2022 on
 //!
 //! NOMADS cuts out the country before sending it (about 4 MB an hour). The
 //! open data bucket on S3 sends whole-globe fields (about 75 MB an hour) and
-//! is the fallback when NOMADS does not answer.
+//! is the fallback when NOMADS does not answer. The world forecast uses the
+//! bucket's one degree files, every three hours.
 mod bends;
 
 use boom_core::{Buffer, Column, Profile, FT};
 use boom_data::grid::{
-    field, stamp, Hour, Upper, CELLS, COLS, FIELDS, HIGH, HIGH_CELLS, HIGH_COLS, HIGH_FIELDS, HIGH_NORTH, HIGH_ROWS, HIGH_STEP,
-    LEVELS, NORTH, ROWS, STEP, WEST,
+    field, stamp, Frames, Grid, Hour, Upper, CELLS, COLS, FIELDS, HIGH, HIGH_FIELDS, HIGH_NORTH, LEVELS, NORTH, ROWS, STEP, US, US_HIGH, WEST,
+    WORLD, WORLD_HIGH,
 };
 use grib::LatLons;
 use boom_data::planner::Planner;
@@ -29,6 +31,8 @@ type Res<T> = Result<T, String>;
 const S3: &str = "https://noaa-gfs-bdp-pds.s3.amazonaws.com";
 const NOMADS: &str = "https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl";
 const WORKERS: usize = 4;
+/// Hours between the world forecast's files.
+const WORLD_EVERY: i64 = 3;
 
 fn curl(args: &[&str]) -> Res<Vec<u8>> {
     let o = Command::new("curl")
@@ -189,23 +193,17 @@ fn each(grib: Vec<u8>, part: Part, mut f: impl FnMut(usize, f64, f64, f32)) -> R
     Ok(())
 }
 
-/// Which cell of a grid a place is, if it is on one.
-fn cell(lat: f64, lon: f64, north: f64, step: f64, rows: usize, cols: usize) -> Option<usize> {
-    let (r, c) = ((north - lat) / step, (lon - WEST) / step);
-    let on = |x: f64, n: usize| (x - x.round()).abs() < 1e-3 && x.round() >= 0.0 && x.round() < n as f64;
-    (on(r, rows) && on(c, cols)).then(|| r.round() as usize * cols + c.round() as usize)
-}
-
 /// One frame of the upper-air file.
-fn read_high(grib: Vec<u8>) -> Res<Vec<f32>> {
-    let mut data = vec![f32::NAN; HIGH_FIELDS * HIGH_CELLS];
+fn read_high(grib: Vec<u8>, grid: &Grid) -> Res<Vec<f32>> {
+    let n = grid.cells();
+    let mut data = vec![f32::NAN; HIGH_FIELDS * n];
     each(grib, Part::High, |k, lat, lon, v| {
-        if let Some(i) = cell(lat, lon, HIGH_NORTH, HIGH_STEP, HIGH_ROWS, HIGH_COLS) {
-            data[k * HIGH_CELLS + i] = v;
+        if let Some(i) = grid.cell(lat, lon) {
+            data[k * n + i] = v;
         }
     })?;
     match data.iter().position(|v| !v.is_finite()) {
-        Some(i) => Err(format!("upper-air field {} has gaps", i / HIGH_CELLS)),
+        Some(i) => Err(format!("upper-air field {} has gaps", i / n)),
         None => Ok(data),
     }
 }
@@ -230,14 +228,15 @@ fn gzip(bytes: &[u8]) -> Res<Vec<u8>> {
     z.write_all(bytes).and_then(|_| z.finish()).map_err(|e| e.to_string())
 }
 
-fn read(grib: Vec<u8>, run: i64, valid: i64) -> Res<Hour> {
-    let mut data = vec![f32::NAN; FIELDS * CELLS];
+fn read(grib: Vec<u8>, grid: &'static Grid, run: i64, valid: i64) -> Res<Hour> {
+    let n = grid.cells();
+    let mut data = vec![f32::NAN; FIELDS * n];
     each(grib, Part::Low, |k, lat, lon, v| {
-        if let Some(i) = cell(lat, lon, NORTH, STEP, ROWS, COLS) {
-            data[k * CELLS + i] = v;
+        if let Some(i) = grid.cell(lat, lon) {
+            data[k * n + i] = v;
         }
     })?;
-    let h = Hour { valid, run, data };
+    let h = Hour { valid, run, grid, data };
     check(&h)?;
     Ok(h)
 }
@@ -245,13 +244,17 @@ fn read(grib: Vec<u8>, run: i64, valid: i64) -> Res<Hour> {
 /// Refuses an hour with gaps or impossible weather, so that a bad download
 /// never reaches the site.
 fn check(h: &Hour) -> Res<()> {
+    let g = h.grid;
     if let Some(i) = h.data.iter().position(|v| !v.is_finite()) {
-        return Err(format!("field {} has gaps", i / CELLS));
+        return Err(format!("field {} has gaps", i / g.cells()));
     }
-    for r in 0..ROWS {
-        for c in 0..COLS {
-            let p = h.profile(NORTH - r as f64 * STEP, WEST + c as f64 * STEP)?;
-            if p.top() < 16_000.0 || p.levels().len() < 12 {
+    // Polar winters bring 70 hPa lower down, and Tibet leaves fewer levels above ground.
+    let (top, levels) = if *g == US { (16_000.0, 12) } else { (14_500.0, 10) };
+    for r in 0..g.rows {
+        for c in 0..g.cols {
+            let (lat, lon) = g.place(r, c);
+            let p = h.profile(lat, lon)?;
+            if p.top() < top || p.levels().len() < levels {
                 return Err(format!("the air above row {r}, column {c} is incomplete"));
             }
         }
@@ -261,13 +264,14 @@ fn check(h: &Hour) -> Res<()> {
 
 /// Refuses upper air that is out of order or impossible.
 fn check_high(u: &Upper) -> Res<()> {
-    for (n, v) in u.data.chunks(HIGH_CELLS).enumerate() {
+    let cells = u.grid.cells();
+    for (n, v) in u.data.chunks(cells).enumerate() {
         let (level, var) = (n % HIGH_FIELDS / 4, n % 4);
-        let (lo, hi) = match var { 0 => (18_000.0, 72_000.0), 1 => (150.0, 340.0), _ => (-250.0, 250.0) };
+        let (lo, hi) = match var { 0 => (16_000.0, 76_000.0), 1 => (150.0, 340.0), _ => (-250.0, 250.0) };
         if let Some(x) = v.iter().find(|x| !(lo..=hi).contains(*x)) {
             return Err(format!("impossible {} of {x} at {} hPa", ["height", "temperature", "wind", "wind"][var], HIGH[level]));
         }
-        if var == 0 && level > 0 && v.iter().zip(&u.data[(n - 4) * HIGH_CELLS..]).any(|(a, b)| a <= b) {
+        if var == 0 && level > 0 && v.iter().zip(&u.data[(n - 4) * cells..]).any(|(a, b)| a <= b) {
             return Err(format!("the height of {} hPa is out of order", HIGH[level]));
         }
     }
@@ -311,6 +315,11 @@ fn run() -> Res<()> {
         Some(r) => (parse_run(&r)?, 0),
         None => { let r = newest(hours)?; (r, (now() - r) / 3600) }
     };
+    // The world's files are further apart, so the first is the last one before now.
+    let world = args.iter().any(|a| a == "--world");
+    let (grid, high_grid, every) = if world { (&WORLD, &WORLD_HIGH, WORLD_EVERY) } else { (&US, &US_HIGH, 1) };
+    let first = first - first % every;
+    if hours % every != 0 { return Err(format!("--hours must be a multiple of {every}")); }
     if !(0..=120).contains(&hours) || first + hours > 120 {
         return Err("GFS is hourly for the first 120 hours only".into());
     }
@@ -326,9 +335,10 @@ fn run() -> Res<()> {
         let high = s.spawn(|| -> Res<Value> {
             let mut data = Vec::new();
             for f in (first..=first + hours).step_by(6) {
-                data.extend(fetch(source.as_deref(), run, f, Part::High, read_high)?);
+                data.extend(if world { read_high(s3_fields(run, f, "1p00", Part::High)?, high_grid)? }
+                    else { fetch(source.as_deref(), run, f, Part::High, |b| read_high(b, high_grid))? });
             }
-            let u = Upper { first: run + first * 3600, every: 21_600, data };
+            let u = Upper { first: run + first * 3600, every: 21_600, grid: high_grid, data };
             check_high(&u)?;
             let (name, b) = (format!("{folder}/upper.bpu"), gzip(&u.encode()?)?);
             std::fs::write(Path::new(out).join(&name), &b).map_err(|e| e.to_string())?;
@@ -336,12 +346,13 @@ fn run() -> Res<()> {
         });
         for _ in 0..WORKERS {
             s.spawn(|| loop {
-                let f = first + next.fetch_add(1, Ordering::Relaxed) as i64;
+                let f = first + every * next.fetch_add(1, Ordering::Relaxed) as i64;
                 if f > first + hours {
                     break;
                 }
                 let valid = run + f * 3600;
-                let got = fetch(source.as_deref(), run, f, Part::Low, |b| gzip(&read(b, run, valid)?.encode()?));
+                let make = |b| gzip(&read(b, grid, run, valid)?.encode()?);
+                let got = if world { s3_fields(run, f, "1p00", Part::Low).and_then(make) } else { fetch(source.as_deref(), run, f, Part::Low, make) };
                 let name = format!("{folder}/f{f:03}.bpg");
                 let r = got.and_then(|b| {
                     std::fs::write(Path::new(out).join(&name), &b).map_err(|e| e.to_string())?;
@@ -361,14 +372,15 @@ fn run() -> Res<()> {
     rows.sort_by_key(|r| r.0);
     let total = rows.iter().map(|r| r.1["bytes"].as_u64().unwrap()).sum::<u64>() + high.as_ref().map_or(0, |h| h["bytes"].as_u64().unwrap());
     let manifest = json!({
-        "format": 1, "model": "NOAA GFS 0.25 degree, sampled every 0.5 degree",
+        "format": 1, "every": every,
+        "model": if world { "NOAA GFS, 1 degree" } else { "NOAA GFS 0.25 degree, sampled every 0.5 degree" },
         "run": stamp(run), "made": stamp(now()), "upper": high,
         "hours": rows.into_iter().map(|r| r.1).collect::<Vec<_>>(),
     });
     let tmp = Path::new(out).join("manifest.tmp");
     std::fs::write(&tmp, manifest.to_string()).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, Path::new(out).join("manifest.json")).map_err(|e| e.to_string())?;
-    println!("run {} UTC, {} hours, {:.1} MB", stamp(run), hours + 1, total as f64 / 1e6);
+    println!("run {} UTC, {} hours ahead, {:.1} MB", stamp(run), hours, total as f64 / 1e6);
     Ok(())
 }
 
@@ -381,12 +393,13 @@ fn ask(args: &[String]) -> Res<()> {
     planner.add_terrain(&open(Path::new("web/data/terrain.bin"))?)?;
     let manifest: Value = serde_json::from_slice(&open(&Path::new(dir).join("manifest.json"))?).map_err(|e| e.to_string())?;
     let hours = manifest["hours"].as_array().ok_or("no hours in the manifest")?;
+    let every = manifest["every"].as_u64().unwrap_or(1) as usize;
     for (k, h) in hours.iter().enumerate() {
         let packed = open(&Path::new(dir).join(h["file"].as_str().ok_or("an hour has no file")?))?;
         let mut b = Vec::new();
         GzDecoder::new(&packed[..]).read_to_end(&mut b).map_err(|e| e.to_string())?;
         if k == 0 {
-            planner.call(&json!({ "op": "forecast", "first": Hour::decode(&b)?.valid, "count": hours.len() }).to_string());
+            planner.call(&json!({ "op": "forecast", "first": Hour::decode(&b)?.valid, "every": every, "count": (hours.len() - 1) * every + 1 }).to_string());
         }
         planner.add_hour(&b)?;
     }
@@ -435,7 +448,7 @@ fn past(dir: &str) -> Res<()> {
                 if Path::new(&path).exists() {
                     continue;
                 }
-                let got = s3_fields(run, f, "0p50", Part::Low).and_then(|b| read(b, run, run + f * 3600)?.encode()).and_then(|b| {
+                let got = s3_fields(run, f, "0p50", Part::Low).and_then(|b| read(b, &US, run, run + f * 3600)?.encode()).and_then(|b| {
                     let mut z = GzEncoder::new(Vec::new(), Compression::default());
                     let b = z.write_all(&b).and_then(|_| z.finish()).map_err(|e| e.to_string())?;
                     let part = format!("{path}.part");
@@ -452,6 +465,70 @@ fn past(dir: &str) -> Res<()> {
     Ok(())
 }
 
+/// Prints and returns the size of a list of differences.
+fn show(name: &str, d: &mut [f64]) -> Value {
+    let n = d.len() as f64;
+    let mean = d.iter().sum::<f64>() / n;
+    let rms = (d.iter().map(|x| x * x).sum::<f64>() / n).sqrt();
+    d.sort_by(|a, b| a.abs().total_cmp(&b.abs()));
+    let (p95, max) = (d[(n * 0.95) as usize].abs(), d[d.len() - 1].abs());
+    println!("{name}: n {n}, mean {mean:+.5}, rms {rms:.5}, 95% within {p95:.5}, largest {max:.5}");
+    json!({ "n": n, "mean": mean, "rms": rms, "p95": p95, "max": max })
+}
+
+/// `boom-ingest check-world`: how far the world's one degree, three-hourly
+/// forecast is from the full quarter-degree one, in the middle of each square,
+/// where the difference is largest.
+fn compare_world() -> Res<()> {
+    let run = newest(18)?;
+    let coarse = |f: i64| read(s3_fields(run, f, "1p00", Part::Low)?, &WORLD, run, run + f * 3600);
+    let frames = [6, 9, 12, 15, 18].map(coarse).into_iter().collect::<Res<Vec<_>>>()?;
+    // The full forecast at the middle of each square, for the hours to compare.
+    let full = |f: i64| -> Res<Vec<[f32; FIELDS]>> {
+        let mut out = vec![[f32::NAN; FIELDS]; 180 * 360];
+        each(s3_fields(run, f, "0p25", Part::Low)?, Part::Low, |k, lat, lon, v| {
+            let (r, c) = (89.5 - lat, lon + 179.5);
+            if (r - r.round()).abs() < 1e-3 && (c - c.round()).abs() < 1e-3 { out[r.round() as usize * 360 + c.round() as usize][k] = v; }
+        })?;
+        Ok(out)
+    };
+    let (at12, at13) = (full(12)?, full(13)?);
+    let tests: [(&str, Frames, &Vec<[f32; FIELDS]>); 4] = [
+        ("one degree, stored hour", Frames::one(&frames[2]), &at12),
+        ("one degree, between hours 3 apart", Frames::between(&frames[2], &frames[3], 1.0 / 3.0), &at13),
+        ("one degree, between hours 6 apart", Frames::between(&frames[1], &frames[3], 0.5), &at12),
+        ("one degree, between hours 12 apart", Frames::between(&frames[0], &frames[4], 0.5), &at12),
+    ];
+    let mut out = json!({ "run": stamp(run) });
+    for (name, air, truth) in tests {
+        let (mut all, mut lost) = (Vec::new(), 0);
+        for r in (15..165).step_by(3) {
+            for c in (0..360).step_by(3) {
+                let (lat, lon) = (89.5 - r as f64, c as f64 - 179.5);
+                let v = truth[r * 360 + c];
+                // A small world holding only the full forecast's values.
+                let level = |z: usize, p: f64| boom_core::Level { z: v[z] as f64, p, t: v[z + 1] as f64, east: v[z + 2] as f64, north: v[z + 3] as f64 };
+                let mut ls = vec![boom_core::Level { z: v[0] as f64, p: v[1] as f64, t: v[2] as f64, east: v[3] as f64, north: v[4] as f64 }];
+                for (n, &p) in LEVELS.iter().enumerate() {
+                    let l = level(field(n, 0), p as f64 * 100.0);
+                    if l.z > ls[0].z + 10.0 && l.p < ls[0].p { ls.push(l); }
+                }
+                let (a, b) = (air.profile(lat, lon)?, Profile::new(ls).map_err(|e| e.to_string())?);
+                for heading in [60.0, 250.0] {
+                    let limit = |p: &Profile| -> Option<f64> {
+                        let c = Column::with_step(p, a.base().max(b.base()), p.cruise_height(45_000.0 * FT).ok()?, 25.0).ok()?;
+                        c.limit(heading, Buffer::Signal(100.0)).mach_buffered
+                    };
+                    match (limit(&a), limit(&b)) { (Some(x), Some(y)) => all.push(x - y), _ => lost += 1 }
+                }
+            }
+        }
+        out[name] = show(name, &mut all);
+        out[name]["unanswered"] = json!(lost);
+    }
+    std::fs::write("results/world-grid-check.json", format!("{out:#}\n")).map_err(|e| e.to_string())
+}
+
 /// `boom-ingest check`: how far the site's half-degree grid is from the full
 /// quarter-degree forecast, at the points in the middle of each square, where
 /// the difference is largest. Also the cost of the coarser height step.
@@ -465,7 +542,7 @@ fn compare() -> Res<()> {
             full[r.round() as usize * COLS + c.round() as usize][k] = v;
         }
     })?;
-    let h = Hour::decode(&read(bytes, run, valid)?.encode()?)?;
+    let h = Hour::decode(&read(bytes, &US, run, valid)?.encode()?)?;
     let (mut grid, mut steps, mut lost) = (Vec::new(), Vec::new(), 0);
     for r in (0..ROWS - 1).step_by(2) {
         for c in (0..COLS - 1).step_by(2) {
@@ -494,15 +571,6 @@ fn compare() -> Res<()> {
             }
         }
     }
-    let show = |name: &str, d: &mut Vec<f64>| {
-        let n = d.len() as f64;
-        let mean = d.iter().sum::<f64>() / n;
-        let rms = (d.iter().map(|x| x * x).sum::<f64>() / n).sqrt();
-        d.sort_by(|a, b| a.abs().total_cmp(&b.abs()));
-        let (p95, max) = (d[(n * 0.95) as usize].abs(), d[d.len() - 1].abs());
-        println!("{name}: n {n}, mean {mean:+.5}, rms {rms:.5}, 95% within {p95:.5}, largest {max:.5}");
-        json!({ "n": n, "mean": mean, "rms": rms, "p95": p95, "max": max })
-    };
     let out = json!({ "valid": stamp(valid), "run": stamp(run), "unanswered": lost,
         "half_degree_grid": show("half-degree grid", &mut grid), "step_100_m": show("100 m height step", &mut steps) });
     std::fs::write("results/grid-check.json", format!("{out:#}\n")).map_err(|e| e.to_string())
@@ -513,6 +581,7 @@ fn main() -> ExitCode {
     let done = match args.first().map(String::as_str) {
         Some("ask") => ask(&args[1..]),
         Some("check") => compare(),
+        Some("check-world") => compare_world(),
         Some("bends") => match &args[1..] { [dir, out] => bends::bends(dir, out), _ => Err("usage: boom-ingest bends DIR OUT.json".into()) },
         Some("past") => args.get(1).ok_or("usage: boom-ingest past DIR".to_string()).and_then(|d| past(d)),
         _ => run(),

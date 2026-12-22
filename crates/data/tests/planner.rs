@@ -1,6 +1,6 @@
 use boom_core::atmosphere::{standard, standard_height};
 use boom_core::{Buffer, Column, Level, Profile, FT};
-use boom_data::grid::{field, stamp, Hour, Terrain, Upper, CELLS, COLS, FIELDS, LEVELS, NORTH, ROWS, STEP, WEST, HIGH, HIGH_CELLS, HIGH_FIELDS};
+use boom_data::grid::{field, stamp, Hour, Terrain, Upper, CELLS, COLS, FIELDS, LEVELS, NORTH, ROWS, STEP, WEST, HIGH, US, US_HIGH, HIGH_CELLS, HIGH_FIELDS};
 use boom_data::planner::Planner;
 use serde_json::{json, Value};
 
@@ -24,7 +24,7 @@ fn hour(k: i64, extra: f64) -> Hour {
             }
         }
     }
-    Hour { valid: T0 + 3600 * k, run: T0, data }
+    Hour { valid: T0 + 3600 * k, run: T0, grid: &US, data }
 }
 
 fn planner(hours: i64) -> Planner {
@@ -441,7 +441,7 @@ fn upper(jet: f64) -> Upper {
         }
     }
     assert_eq!(data.len(), 2 * HIGH_FIELDS * HIGH_CELLS);
-    Upper { first: T0, every: 21_600, data }
+    Upper { first: T0, every: 21_600, grid: &US_HIGH, data }
 }
 
 #[test]

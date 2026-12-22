@@ -1,4 +1,5 @@
-//! Weather and terrain for the whole country, in the small files the website
+//! Weather, terrain and distance from land, for the lower 48 United States in
+//! fine detail and for the whole world more coarsely, in the small files the website
 //! serves. `boom-ingest` writes the weather files from NOAA's GFS and the page
 //! reads them, both with the code below.
 use boom_core::{Level, Profile};
@@ -16,7 +17,63 @@ pub const COLS: usize = 121; // 126 W to 66 W
 pub const CELLS: usize = ROWS * COLS;
 const SURFACE: usize = 5;
 pub const FIELDS: usize = SURFACE + 4 * LEVELS.len();
-const MAGIC: &[u8; 4] = b"BPG1";
+
+/// The places a weather file has values for: rows from north to south, columns
+/// from west to east.
+#[derive(Debug, PartialEq)]
+pub struct Grid {
+    magic: &'static [u8; 4],
+    pub north: f64,
+    pub west: f64,
+    pub step: f64,
+    pub rows: usize,
+    pub cols: usize,
+}
+
+/// The lower 48 states.
+pub static US: Grid = Grid { magic: b"BPG1", north: NORTH, west: WEST, step: STEP, rows: ROWS, cols: COLS };
+/// The whole world, pole to pole. The first column follows the last.
+pub static WORLD: Grid = Grid { magic: b"BPG2", north: 90.0, west: -180.0, step: 1.0, rows: 181, cols: 360 };
+pub static US_HIGH: Grid = Grid { magic: HIGH_MAGIC, north: HIGH_NORTH, west: WEST, step: HIGH_STEP, rows: HIGH_ROWS, cols: HIGH_COLS };
+pub static WORLD_HIGH: Grid = Grid { magic: b"BPU2", north: 90.0, west: -180.0, step: 2.0, rows: 91, cols: 180 };
+
+impl Grid {
+    pub fn cells(&self) -> usize { self.rows * self.cols }
+    /// Whether the columns go all the way round.
+    pub fn wraps(&self) -> bool { self.cols as f64 * self.step >= 360.0 }
+    /// Row and column of a place, with fractions, if the grid reaches it.
+    pub fn spot(&self, lat: f64, lon: f64) -> Option<(f64, f64)> {
+        let r = (self.north - lat) / self.step;
+        let east = if self.wraps() { (lon - self.west).rem_euclid(360.0) } else { lon - self.west };
+        let c = east / self.step;
+        let last = if self.wraps() { self.cols } else { self.cols - 1 };
+        ((0.0..=(self.rows - 1) as f64).contains(&r) && (0.0..=last as f64).contains(&c)).then_some((r, c))
+    }
+    /// The place at a row and column.
+    pub fn place(&self, r: usize, c: usize) -> (f64, f64) {
+        (self.north - self.step * r as f64, self.west + self.step * c as f64)
+    }
+    /// Which cell a place is, if it is exactly on one.
+    pub fn cell(&self, lat: f64, lon: f64) -> Option<usize> {
+        let (r, c) = self.spot(lat, lon)?;
+        let on = |x: f64| (x - x.round()).abs() < 1e-3;
+        (on(r) && on(c)).then(|| r.round() as usize * self.cols + c.round() as usize % self.cols)
+    }
+    /// The nearest place inside the grid.
+    fn within(&self, lat: f64, lon: f64) -> (f64, f64) {
+        let lat = lat.clamp(self.north - self.step * (self.rows - 1) as f64, self.north);
+        (lat, if self.wraps() { lon } else { lon.clamp(self.west, self.west + self.step * (self.cols - 1) as f64) })
+    }
+    /// Between the four points around row `r` and column `c`.
+    fn blend(&self, v: &[f32], r: f64, c: f64) -> f64 {
+        let i = (r as usize).min(self.rows - 2);
+        let j = (c as usize).min(if self.wraps() { self.cols - 1 } else { self.cols - 2 });
+        let (y, x) = (r - i as f64, c - j as f64);
+        let v = |a: usize, b: usize| v[(i + a) * self.cols + (j + b) % self.cols] as f64;
+        (1.0 - y) * ((1.0 - x) * v(0, 0) + x * v(0, 1)) + y * ((1.0 - x) * v(1, 0) + x * v(1, 1))
+    }
+}
+
 const HEAD: usize = 4 + 8 + 8;
 
 /// Number of whole steps one stored unit stands for: (offset, step).
@@ -43,34 +100,77 @@ pub struct Hour {
     /// Seconds since 1970, UTC: when the forecast is for, and when the model started.
     pub valid: i64,
     pub run: i64,
-    /// FIELDS blocks of CELLS values, rows from north to south.
+    pub grid: &'static Grid,
+    /// FIELDS blocks of one value for each cell of the grid.
     pub data: Vec<f32>,
 }
 
 impl Hour {
     pub fn encode(&self) -> Result<Vec<u8>, String> {
-        let head = [&MAGIC[..], &self.valid.to_le_bytes(), &self.run.to_le_bytes()].concat();
-        Ok([head, pack(&self.data, FIELDS, CELLS, COLS, unit)?].concat())
+        let head = [&self.grid.magic[..], &self.valid.to_le_bytes(), &self.run.to_le_bytes()].concat();
+        Ok([head, pack(&self.data, FIELDS, self.grid.cells(), self.grid.cols, unit)?].concat())
     }
 
     pub fn decode(b: &[u8]) -> Result<Self, String> {
-        if b.len() != HEAD + 2 * FIELDS * CELLS || &b[..4] != MAGIC {
-            return Err("this is not a weather file the planner can read".into());
-        }
-        Ok(Self { valid: time(b, 4), run: time(b, 12), data: unpack(&b[HEAD..], FIELDS, CELLS, COLS, unit) })
+        let grid = [&US, &WORLD].into_iter().find(|g| b.len() == HEAD + 2 * FIELDS * g.cells() && &b[..4] == g.magic)
+            .ok_or("this is not a weather file the planner can read")?;
+        Ok(Self { valid: time(b, 4), run: time(b, 12), grid, data: unpack(&b[HEAD..], FIELDS, grid.cells(), grid.cols, unit) })
     }
 
     /// The air above a place, between the four grid points around it.
+    pub fn profile(&self, lat: f64, lon: f64) -> Result<Profile, String> {
+        Frames::one(self).profile(lat, lon)
+    }
+
+    /// The air above a place up to about 65 km.
+    pub fn tall(&self, upper: &Upper, lat: f64, lon: f64) -> Result<Profile, String> {
+        Frames::one(self).tall(upper, lat, lon)
+    }
+}
+
+/// The weather at one moment: a stored hour, or a straight-line blend of the
+/// ones before and after when the forecast is stored less often than hourly.
+#[derive(Clone, Copy)]
+pub struct Frames<'a> {
+    before: &'a Hour,
+    after: &'a Hour,
+    /// How far from the one before to the one after, 0 to 1.
+    share: f64,
+}
+
+impl<'a> Frames<'a> {
+    pub fn one(h: &'a Hour) -> Self {
+        Self { before: h, after: h, share: 0.0 }
+    }
+
+    /// `share` of the way from one stored hour to a later one on the same grid.
+    pub fn between(before: &'a Hour, after: &'a Hour, share: f64) -> Self {
+        debug_assert!(before.grid == after.grid && (0.0..=1.0).contains(&share));
+        Self { before, after, share }
+    }
+
+    pub fn grid(&self) -> &'static Grid {
+        self.before.grid
+    }
+
+    /// Seconds since 1970, UTC.
+    pub fn valid(&self) -> i64 {
+        self.before.valid + ((self.after.valid - self.before.valid) as f64 * self.share).round() as i64
+    }
+
     pub fn profile(&self, lat: f64, lon: f64) -> Result<Profile, String> {
         Profile::new(self.levels(lat, lon)?).map_err(|e| e.to_string())
     }
 
     fn levels(&self, lat: f64, lon: f64) -> Result<Vec<Level>, String> {
-        let (r, c) = ((NORTH - lat) / STEP, (lon - WEST) / STEP);
-        if !(0.0..=(ROWS - 1) as f64).contains(&r) || !(0.0..=(COLS - 1) as f64).contains(&c) {
-            return Err("this place is outside the area covered".into());
-        }
-        let at = |f: usize| blend(&self.data[f * CELLS..(f + 1) * CELLS], ROWS, COLS, r, c);
+        let g = self.grid();
+        let (r, c) = g.spot(lat, lon).ok_or("this place is outside the area covered")?;
+        let n = g.cells();
+        let at = |f: usize| {
+            let one = |h: &Hour| g.blend(&h.data[f * n..(f + 1) * n], r, c);
+            let a = one(self.before);
+            if self.share == 0.0 { a } else { a + self.share * (one(self.after) - a) }
+        };
         let ground = Level { z: at(0), p: at(1), t: at(2), east: at(3), north: at(4) };
         let mut ls = vec![ground];
         for (n, &hpa) in LEVELS.iter().enumerate() {
@@ -92,20 +192,11 @@ impl Hour {
     /// The air above a place up to about 65 km. Places outside the area get
     /// the air at its nearest edge.
     pub fn tall(&self, upper: &Upper, lat: f64, lon: f64) -> Result<Profile, String> {
-        let lat = lat.clamp(NORTH - STEP * (ROWS - 1) as f64, NORTH);
-        let lon = lon.clamp(WEST, WEST + STEP * (COLS - 1) as f64);
+        let (lat, lon) = self.grid().within(lat, lon);
         let mut ls = self.levels(lat, lon)?;
-        ls.extend(upper.levels(self.valid, lat, lon));
+        ls.extend(upper.levels(self.valid(), lat, lon)?);
         Profile::new(ls).map_err(|e| e.to_string())
     }
-}
-
-/// Between the four points around row `r` and column `c`.
-fn blend(v: &[f32], rows: usize, cols: usize, r: f64, c: f64) -> f64 {
-    let (i, j) = ((r as usize).min(rows - 2), (c as usize).min(cols - 2));
-    let (y, x) = (r - i as f64, c - j as f64);
-    let v = |o: usize| v[i * cols + j + o] as f64;
-    (1.0 - y) * ((1.0 - x) * v(0) + x * v(1)) + y * ((1.0 - x) * v(cols) + x * v(cols + 1))
 }
 
 /// The air from 20 to about 65 km, which only secondary booms need. One small
@@ -114,7 +205,8 @@ pub struct Upper {
     /// Seconds since 1970, UTC, of the first frame, and between frames.
     pub first: i64,
     pub every: i64,
-    /// Frames of HIGH_FIELDS blocks of HIGH_CELLS values, rows from north to south.
+    pub grid: &'static Grid,
+    /// Frames of HIGH_FIELDS blocks of one value for each cell of the grid.
     pub data: Vec<f32>,
 }
 
@@ -135,40 +227,43 @@ fn high_unit(field: usize) -> (f64, f64) {
 
 impl Upper {
     pub fn encode(&self) -> Result<Vec<u8>, String> {
-        let mut out = [&HIGH_MAGIC[..], &self.first.to_le_bytes(), &self.every.to_le_bytes()].concat();
-        for frame in self.data.chunks(HIGH_FIELDS * HIGH_CELLS) {
-            out.extend(pack(frame, HIGH_FIELDS, HIGH_CELLS, HIGH_COLS, high_unit)?);
+        let mut out = [&self.grid.magic[..], &self.first.to_le_bytes(), &self.every.to_le_bytes()].concat();
+        for frame in self.data.chunks(HIGH_FIELDS * self.grid.cells()) {
+            out.extend(pack(frame, HIGH_FIELDS, self.grid.cells(), self.grid.cols, high_unit)?);
         }
         Ok(out)
     }
 
     pub fn decode(b: &[u8]) -> Result<Self, String> {
-        let size = 2 * HIGH_FIELDS * HIGH_CELLS;
-        if b.len() < HEAD + size || !(b.len() - HEAD).is_multiple_of(size) || &b[..4] != HIGH_MAGIC || time(b, 12) <= 0 {
-            return Err("this is not an upper-air file the planner can read".into());
+        let bad = "this is not an upper-air file the planner can read";
+        let grid = [&US_HIGH, &WORLD_HIGH].into_iter().find(|g| b.starts_with(g.magic)).ok_or(bad)?;
+        let size = 2 * HIGH_FIELDS * grid.cells();
+        if b.len() < HEAD + size || !(b.len() - HEAD).is_multiple_of(size) || time(b, 12) <= 0 {
+            return Err(bad.into());
         }
-        let data = b[HEAD..].chunks(size).flat_map(|f| unpack(f, HIGH_FIELDS, HIGH_CELLS, HIGH_COLS, high_unit)).collect();
-        Ok(Self { first: time(b, 4), every: time(b, 12), data })
+        let data = b[HEAD..].chunks(size).flat_map(|f| unpack(f, HIGH_FIELDS, grid.cells(), grid.cols, high_unit)).collect();
+        Ok(Self { first: time(b, 4), every: time(b, 12), grid, data })
     }
 
     /// Straight-line between the frames before and after, and the last frame after that.
-    fn levels(&self, valid: i64, lat: f64, lon: f64) -> Vec<Level> {
-        let size = HIGH_FIELDS * HIGH_CELLS;
+    fn levels(&self, valid: i64, lat: f64, lon: f64) -> Result<Vec<Level>, String> {
+        let cells = self.grid.cells();
+        let size = HIGH_FIELDS * cells;
         let last = self.data.len() / size - 1;
         let g = ((valid - self.first) as f64 / self.every as f64).clamp(0.0, last as f64);
         let k = (g as usize).min(last.saturating_sub(1));
         let f = g - k as f64;
-        let (r, c) = ((HIGH_NORTH - lat) / HIGH_STEP, (lon - WEST) / HIGH_STEP);
+        let (r, c) = self.grid.spot(lat, lon).ok_or("this place is outside the area covered")?;
         let at = |field: usize| {
             let one = |k: usize| {
-                let start = k.min(last) * size + field * HIGH_CELLS;
-                blend(&self.data[start..start + HIGH_CELLS], HIGH_ROWS, HIGH_COLS, r, c)
+                let start = k.min(last) * size + field * cells;
+                self.grid.blend(&self.data[start..start + cells], r, c)
             };
             (1.0 - f) * one(k) + f * one(k + 1)
         };
-        HIGH.iter().enumerate()
+        Ok(HIGH.iter().enumerate()
             .map(|(n, hpa)| Level { z: at(4 * n), p: hpa * 100.0, t: at(4 * n + 1), east: at(4 * n + 2), north: at(4 * n + 3) })
-            .collect()
+            .collect())
     }
 }
 
@@ -229,31 +324,41 @@ fn before(v: &[i16], i: usize, cols: usize) -> i16 {
 }
 
 /// Highest ground in each tenth of a degree (USGS GMTED2010, maximum product),
-/// in units of 20 m, rounded up.
-pub struct Terrain(Vec<u8>);
+/// rounded up. The country's file counts in units of 20 m, and the world's in
+/// units of 40 m to make room for the Himalaya.
+pub struct Terrain { cells: Vec<u8>, north: f64, west: f64, rows: usize, cols: usize, unit: f64 }
 
 impl Terrain {
     const N: f64 = 10.0; // cells per degree
     pub const ROWS: usize = 290;
     pub const COLS: usize = 600;
+    pub const WORLD_ROWS: usize = 1800;
+    pub const WORLD_COLS: usize = 3600;
 
     pub fn decode(b: &[u8]) -> Result<Self, String> {
-        if b.len() != Self::ROWS * Self::COLS {
-            return Err("this is not the terrain file".into());
-        }
-        Ok(Self(b.to_vec()))
+        let (north, west, rows, cols, unit) = match b.len() {
+            n if n == Self::ROWS * Self::COLS => (NORTH, WEST, Self::ROWS, Self::COLS, 20.0),
+            n if n == Self::WORLD_ROWS * Self::WORLD_COLS => (90.0, -180.0, Self::WORLD_ROWS, Self::WORLD_COLS, 40.0),
+            _ => return Err("this is not the terrain file".into()),
+        };
+        Ok(Self { cells: b.to_vec(), north, west, rows, cols, unit })
     }
 
     /// Highest ground in every cell touched by a box around a place, m.
     pub fn highest(&self, lat: f64, lon: f64, dlat: f64, dlon: f64) -> f64 {
-        let cell = |v: f64, n: usize| ((v * Self::N).floor().max(0.0) as usize).min(n - 1);
-        let (r0, r1) = (cell(NORTH - lat - dlat, Self::ROWS), cell(NORTH - lat + dlat, Self::ROWS));
-        let (c0, c1) = (cell(lon - dlon - WEST, Self::COLS), cell(lon + dlon - WEST, Self::COLS));
+        let row = |v: f64| ((v * Self::N).floor().max(0.0) as usize).min(self.rows - 1);
+        let (r0, r1) = (row(self.north - lat - dlat), row(self.north - lat + dlat));
+        let world = self.cols as f64 >= 360.0 * Self::N;
+        let col = |v: f64| ((v - self.west) * Self::N).floor() as i64;
+        let (c0, c1) = (col(lon - dlon), col(lon + dlon));
+        let n = self.cols as i64;
+        // Round the world the columns carry on from the start; elsewhere they stop at the edge.
+        let (c0, c1) = if !world { (c0.clamp(0, n - 1), c1.clamp(0, n - 1)) } else { (c0, c1.min(c0 + n - 1)) };
         let mut top = 0;
         for r in r0..=r1 {
-            top = top.max(*self.0[r * Self::COLS + c0..=r * Self::COLS + c1].iter().max().unwrap());
+            for c in c0..=c1 { top = top.max(self.cells[r * self.cols + c.rem_euclid(n) as usize]); }
         }
-        top as f64 * 20.0
+        top as f64 * self.unit
     }
 }
 
