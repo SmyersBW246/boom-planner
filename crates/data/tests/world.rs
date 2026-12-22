@@ -160,6 +160,9 @@ fn slow_over_land() {
     for r in fast["points"].as_array().unwrap() {
         if r["open"] == false { assert!(v(&r["flown"]) <= 1.0 + 1e-6, "{r}"); }
     }
+    // All of it counts as slowing down, none as cruise.
+    let km = fast["phases"].as_array().unwrap().iter().find(|p| p["phase"] == "slow").map_or(0.0, |p| v(&p["km"]));
+    assert!(km > 200.0, "{km}");
     q["land"] = json!("loud");
     assert!(ask(&mut p, q)["error"].is_string());
 

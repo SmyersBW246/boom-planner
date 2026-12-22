@@ -253,6 +253,11 @@ impl Session {
         let last = out.last().unwrap();
         let end = Step { t, x, h: field, phase: 7, ..*last };
         out.push(end);
+        // The way down from the last held speed to below Mach 1 is all slowing down.
+        for k in (1..out.len()).rev() {
+            let (a, b) = (&out[k - 1], &out[k]);
+            if a.phase == 4 && b.phase == 5 && b.mach < a.mach { out[k - 1].phase = 5; }
+        }
         Ok(out)
     }
 
