@@ -263,9 +263,9 @@ fn check(h: &Hour) -> Res<()> {
 fn check_high(u: &Upper) -> Res<()> {
     for (n, v) in u.data.chunks(HIGH_CELLS).enumerate() {
         let (level, var) = (n % HIGH_FIELDS / 4, n % 4);
-        let (lo, hi) = match var { 0 => (18_000.0, 72_000.0), 1 => (150.0, 340.0), _ => (-150.0, 150.0) };
-        if v.iter().any(|x| !(lo..=hi).contains(x)) {
-            return Err(format!("impossible values at {} hPa", HIGH[level]));
+        let (lo, hi) = match var { 0 => (18_000.0, 72_000.0), 1 => (150.0, 340.0), _ => (-250.0, 250.0) };
+        if let Some(x) = v.iter().find(|x| !(lo..=hi).contains(*x)) {
+            return Err(format!("impossible {} of {x} at {} hPa", ["height", "temperature", "wind", "wind"][var], HIGH[level]));
         }
         if var == 0 && level > 0 && v.iter().zip(&u.data[(n - 4) * HIGH_CELLS..]).any(|(a, b)| a <= b) {
             return Err(format!("the height of {} hPa is out of order", HIGH[level]));
