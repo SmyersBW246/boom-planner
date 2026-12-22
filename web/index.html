@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boom planner</title>
+<meta name="description" content="Plan supersonic cruise over the United States without a sonic boom reaching the ground. For research and planning studies.">
+<!--HEAD-->
+</head>
+<body>
+<header class="bar">
+  <a class="name" href="#plan">Boom planner</a>
+  <nav aria-label="Pages"><a href="#plan" data-page="plan">Planner</a><a href="#methods" data-page="methods">Methods and limits</a></nav>
+  <p id="status" role="status">Loading the forecast</p>
+</header>
+
+<main id="plan">
+  <h1 class="hidden-title">Quiet supersonic cruise planner for the United States</h1>
+  <div class="desk">
+    <form id="form" autocomplete="off">
+      <div class="places">
+        <label for="from">From</label><input id="from" list="airports" spellcheck="false" enterkeyhint="done">
+        <button type="button" id="swap" title="Swap directions" aria-label="Swap directions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v15M3.5 15.5 7 19l3.5-3.5M17 20V5M13.5 8.5 17 5l3.5 3.5"/></svg></button>
+        <label for="to">To</label><input id="to" list="airports" spellcheck="false" enterkeyhint="done">
+        <label for="via">Fly over</label><input id="via" list="airports" spellcheck="false" enterkeyhint="done" placeholder="Optional">
+      </div>
+      <p id="form-error" class="error" role="alert" hidden></p>
+      <datalist id="airports"></datalist>
+      <div class="slide"><label for="dep">Departure</label><output id="dep-out" for="dep"></output><input type="range" id="dep" min="0" max="1" step="1" value="0"><p id="dep-local" class="quiet"></p></div>
+      <div class="slide"><label for="alt">Cruise altitude</label><output id="alt-out" for="alt"></output><input type="range" id="alt" min="30000" max="60000" step="1000" value="45000"></div>
+      <div class="slide"><label for="signal">Pressure wave length</label><output id="signal-out" for="signal"></output><input type="range" id="signal" min="100" max="500" step="10" value="300"><p class="quiet">Length of the aircraft's pressure wave. Longer waves need more room above the ground.</p></div>
+    </form>
+    <figure class="mapbox">
+      <div id="map"><canvas id="field"></canvas><div id="route-layer"></div></div>
+      <figcaption>
+        <div id="legend"></div>
+        <label class="pick">Show limits for flying <select id="heading"></select></label>
+      </figcaption>
+    </figure>
+  </div>
+
+  <section class="result" aria-labelledby="headline" aria-busy="true">
+    <div class="say">
+      <h2 id="headline">Working out the route</h2>
+      <p id="detail"></p>
+      <p id="abroad" class="quiet" hidden>Part of this route is over water or outside the United States, where other rules can apply.</p>
+    </div>
+    <div class="take">
+      <button type="button" id="csv">Download CSV</button>
+      <button type="button" id="json">Download JSON</button>
+      <button type="button" id="link">Copy link</button>
+      <button type="button" id="print">Print report</button>
+    </div>
+    <figure class="profile"><div id="profile"></div></figure>
+    <details><summary>Route in numbers</summary><div class="scroll" id="table"></div></details>
+  </section>
+
+  <section class="point" aria-labelledby="point-title">
+    <div class="point-say">
+      <h2 id="point-title"></h2>
+      <p id="point-limit" class="big"></p>
+      <p id="point-wind"></p>
+      <p id="point-care"></p>
+    </div>
+    <figure class="sky">
+      <canvas id="rays" role="img" aria-label="Side view of the aircraft and the sound it sheds"></canvas>
+      <div id="sky-labels" aria-hidden="true"></div>
+      <figcaption>
+        <p id="sky-say" aria-live="polite"></p>
+        <div class="try"><label for="mach">Try a speed</label><input type="range" id="mach" min="1.001" max="1.5" step="0.001" value="1.1"><output id="mach-out" for="mach"></output><button type="button" id="mach-reset">Back to the limit</button></div>
+      </figcaption>
+    </figure>
+    <div class="charts">
+      <figure><h3>Sound speed below the aircraft</h3><p id="col-say"></p><div id="col"></div></figure>
+      <figure><h3>Limit by heading</h3><p id="dial-say"></p><div id="dial"></div></figure>
+      <figure><h3>Limit by altitude</h3><p id="alts-say"></p><div id="alts"></div></figure>
+    </div>
+  </section>
+
+  <section class="compare" aria-labelledby="compare-title">
+    <h2 id="compare-title">Compare departures and altitudes</h2>
+    <p class="lede" id="compare-say">Minutes saved against the same route at Mach 0.85, for every departure the forecast covers.</p>
+    <button type="button" id="compare-go"></button>
+    <p id="compare-status" class="quiet" role="status"></p>
+    <div class="scroll" id="grid"></div>
+  </section>
+
+  <section class="trust" aria-labelledby="trust-title">
+    <h2 id="trust-title">Before you use these numbers</h2>
+    <p id="trust-say"></p>
+    <p>This covers steady, level cruise only. It does not work out how loud the remaining sound is, so it cannot show that a flight meets a noise rule. <a href="#methods">Read the methods and limits</a></p>
+  </section>
+</main>
+
+<main id="methods" hidden><!--METHODS--></main>
+
+<footer>
+  <p><strong>For research and planning studies only. Not for operational flight planning or navigation.</strong></p>
+  <p>A student project by Brewster Smyers, built with AI help. Forecasts from NOAA, which does not endorse this site.</p>
+</footer>
+<!--SCRIPT-->
+</body>
+</html>

@@ -1,0 +1,50 @@
+<h1>Methods and limits</h1>
+<p>An aircraft flying a little faster than sound can cruise without its boom reaching the ground. Air is usually warmer lower down, so sound travels faster there and the boom bends back up. The highest speed where this works is called the cutoff Mach number. It changes with the temperature and wind below the aircraft, and with the direction of flight. This tool works it out along a route across the contiguous United States.</p>
+
+<h2>What the quiet limit means</h2>
+<p>The quiet limit on this site is the fastest Mach number where the boom turns back at least one pressure wave length above the highest ground nearby, straight ahead and out to both sides. The pressure wave length can be changed because it depends on the aircraft. Below the turning height a faint rumble can still carry down.</p>
+<p>Every limit is rounded down. The edge with no margin is the speed where the boom would just touch the ground.</p>
+
+<h2>How it is worked out</h2>
+<ul>
+<li>The forecast is sampled along the shortest path between the airports, at the time the aircraft passes each point.</li>
+<li>Temperature, humidity and wind from the ground to the cruise altitude give the speed of sound along each direction the boom leaves the aircraft.</li>
+<li>The boom turns back where the speed of sound over the ground matches the speed of the wave. The tool finds the highest Mach number that keeps that height above the ground with the margin added.</li>
+<li>Where no quiet supersonic speed exists, the flight continues at Mach 0.95.</li>
+<li>The time saved compares cruise at the quiet limit with cruise at Mach 0.85 on the same path in the same wind.</li>
+</ul>
+
+<h2>What it was checked against</h2>
+<div class="scroll"><table>
+<thead><tr><th>Check</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>NASA's published limits for 31 F-18 passes in the 2012 FaINT flight tests</td><td>Typical difference 0.006 Mach. The published limits barely changed over those days, so this checks the level and not every small swing.</td></tr>
+<tr><td>4,076 comparisons with 1,019 weather balloon soundings</td><td>95% within 0.028 Mach. These used short forecasts from the same NOAA model through another provider.</td></tr>
+<tr><td>Forecast spacing of half a degree against the full quarter degree</td><td>95% within 0.009 Mach. The largest difference was 0.038.</td></tr>
+</tbody></table></div>
+<p>The error of forecasts a day or two ahead has not been measured here yet. Expect it to be larger.</p>
+
+<h2>What it leaves out</h2>
+<ul>
+<li>It covers steady, level cruise only. Speeding up, turning, climbing and descending can all focus a boom on the ground.</li>
+<li>Turbulence, and small weather features the forecast cannot see, can move the turning height.</li>
+<li>It does not know about airspace, traffic, storms, aircraft performance, fuel or range.</li>
+<li>Ground height comes from the highest point in cells a tenth of a degree across. Buildings are not included.</li>
+<li>The map is approximate between grid points. The route itself is worked out at every point shown.</li>
+</ul>
+
+<h2>Rules on supersonic flight</h2>
+<p>Civil flight above Mach 1 over the United States needs special authorization under current rules. In July 2026 the FAA proposed allowing it when the pressure at the surface stays at or below 0.11 pounds per square foot, for both the first boom and any that bounce down from higher in the atmosphere. No final rule had been found when this page was checked on December 21, 2026. A quiet limit from this tool does not show that a flight would meet that proposal. <a href="https://www.transportation.gov/regulations/federal-register-documents/2026-13440">Read the proposal</a></p>
+
+<h2>Sources</h2>
+<ul>
+<li>Forecasts are from the <a href="https://www.nco.ncep.noaa.gov/pmb/products/gfs/">NOAA Global Forecast System</a>. NOAA does not endorse this site, and the data has been resampled.</li>
+<li>Cutoff theory follows <a href="https://ntrs.nasa.gov/citations/19740023383">NASA CR-2417</a>, and <a href="https://elib.dlr.de/143260/">a DLR study of cutoff flight</a> informed the safety margin.</li>
+<li>Flight test limits are from <a href="https://ntrs.nasa.gov/citations/20160007348">NASA's FaINT report</a>.</li>
+<li>Balloon soundings are from the <a href="https://www.ncei.noaa.gov/products/weather-balloon/integrated-global-radiosonde-archive">NOAA Integrated Global Radiosonde Archive</a>.</li>
+<li>Ground height is from <a href="https://www.usgs.gov/coastal-changes-and-impacts/gmted2010">USGS GMTED2010</a>.</li>
+<li>State outlines are from the US Census Bureau, cities from <a href="https://www.naturalearthdata.com/">Natural Earth</a> and airports from <a href="https://ourairports.com/data/">OurAirports</a>.</li>
+</ul>
+
+<h2>Using this site</h2>
+<p>Results are for research and planning studies. They are not approved for dispatch, navigation or any safety decision, and they come without a warranty. The site has no accounts, no cookies and no tracking. The route is worked out in your browser and is not sent anywhere.</p>

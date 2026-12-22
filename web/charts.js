@@ -1,0 +1,138 @@
+// The charts about a route and one point on it.
+import { $, down, mach, int, compass, span, FT } from '../site/util.js';
+import { put, line, scale, ticks, text, rule, width, closest } from './svg.js';
+
+const NMI = 1.852;
+const BLUE = '#1f6fd6', INK = '#0d1b3e', GREY = '#4d5b7c';
+const limitWords = m => m > 1 ? 'Limit ' + mach(m) : 'No quiet supersonic speed';
+
+export function profile(route, at, places, pick) {
+  const W = width('profile'), H = 300, L = 44, R = W - 16, T = 34, B = H - 62;
+  const P = route.points, lim = P.map(p => p.limit.buffered);
+  const all = [1, ...lim.map(m => m ?? 1), ...P.map(p => p.limit.offtrack ?? 1)];
+  const hi = Math.max(1.12, ...all) + 0.02, lo = Math.min(...all) - 0.02;
+  const X = scale(0, route.km, L, R), Y = scale(lo, hi, B, T);
+  let b = '';
+  for (const t of ticks(lo, hi, hi - lo > 0.25 ? 0.1 : 0.05)) b += rule(L, Y(t), R, Y(t), Math.abs(t - 1) < 1e-6 ? `stroke="${GREY}"` : 'class="grid"') + text(L - 8, Y(t) + 4, t.toFixed(2), 'text-anchor="end"');
+  b += text(0, 14, 'Limit along the route, Mach');
+  const runs = f => {
+    let d = '', on = false;
+    P.forEach((p, i) => { const m = f(p, i); if (m == null) { on = false; return; } d += `${on ? 'L' : 'M'}${X(p.km).toFixed(1)} ${Y(m).toFixed(1)}`; on = true; });
+    return d;
+  };
+  b += `<path d="${runs(p => p.limit.offtrack)}" fill="none" stroke="${GREY}" stroke-width="1.5" stroke-dasharray="2 4"/>`;
+  b += `<path d="${runs((_, i) => lim[i])}" fill="none" stroke="${BLUE}" stroke-width="2.5" stroke-linejoin="round"/>`;
+  // Stretches with no quiet supersonic speed.
+  P.forEach((p, i) => {
+    if (lim[i] > 1) return;
+    const a = i ? (P[i - 1].km + p.km) / 2 : p.km, z = i < P.length - 1 ? (P[i + 1].km + p.km) / 2 : p.km;
+    b += `<rect x="${X(a)}" y="${B - 6}" width="${Math.max(1, X(z) - X(a))}" height="6" fill="#d63f17"/>`;
+  });
+  let edge = -Infinity;
+  const last = places.at(-1), endAt = R - last.name.length * 7.6;
+  for (const t of places) {
+    const x = X(P[t.i].km), half = t.name.length * 3.8, px = Math.max(half, Math.min(R - half + 10, x));
+    if (px - half < edge || (t !== last && px + half > endAt)) continue;
+    edge = px + half + 8;
+    b += rule(x, B, x, B + 5) + text(px, B + 20, t.name, 'text-anchor="middle"');
+  }
+  const x = X(P[at].km), y = lim[at] == null ? B : Y(lim[at]);
+  b += `<g role="slider" tabindex="0" aria-label="Position along the route" aria-valuemin="0" aria-valuemax="${P.length - 1}" aria-valuenow="${at}" aria-valuetext="${int(P[at].km / NMI)} nautical miles from departure, ${limitWords(lim[at])}">`;
+  b += rule(x, T - 6, x, B, `stroke="${INK}" stroke-width="1.5"`) + `<circle class="plane" cx="${x}" cy="${y}" r="9" fill="#d63f17" stroke="#fff" stroke-width="3"/><rect x="${x - 22}" y="${T - 10}" width="44" height="${B - T + 20}" fill="transparent"/></g>`;
+  const items = [['Quiet limit', `stroke="${BLUE}" stroke-width="2.5"`], ['Edge with no margin', `stroke="${GREY}" stroke-width="1.5" stroke-dasharray="2 4"`]];
+  if (lim.some(m => !(m > 1))) items.push(['No quiet supersonic speed', 'stroke="#d63f17" stroke-width="6"']);
+  let kx = L, ky = H - 22;
+  for (const [name, look] of items) {
+    const w = 46 + name.length * 7.2;
+    if (kx + w > W && kx > L) { kx = L; ky += 18; }
+    b += `<path d="M${kx} ${ky}h22" ${look}/>` + text(kx + 28, ky + 4, name);
+    kx += w;
+  }
+  const had = document.activeElement?.closest?.('#profile');
+  const index = px => closest(P.map((_, j) => j), j => Math.abs(X(P[j].km) - px));
+  const svg = put('profile', W, H, b, 'Speed limit along the route', px => {
+    const p = P[index(px)];
+    return { say: `${int(p.km / NMI)} nautical miles, ${span(p.minutes)} after departure\n${limitWords(p.limit.buffered)}\n${p.limit.offtrack ? `Edge ${mach(p.limit.offtrack)}` : ''}`, mark: rule(X(p.km), T, X(p.km), B) };
+  });
+  svg.setAttribute('role', 'group');
+  const go = e => { const r = svg.getBoundingClientRect(); pick(index((e.clientX - r.left) * W / r.width)); };
+  svg.onpointerdown = go;
+  const move = svg.onpointermove;
+  svg.onpointermove = e => { if (e.buttons) go(e); else move(e); };
+  const knob = svg.querySelector('[role=slider]');
+  knob.onkeydown = e => {
+    const to = { ArrowLeft: at - 1, ArrowDown: at - 1, ArrowRight: at + 1, ArrowUp: at + 1, Home: 0, End: P.length - 1 }[e.key];
+    if (to == null) return;
+    e.preventDefault();
+    pick(Math.max(0, Math.min(P.length - 1, to)));
+  };
+  if (had) knob.focus({ preventScroll: true });
+}
+
+export function column(spot, speedKt) {
+  const W = width('col'), H = 300, L = 44, R = W - 12, T = 26, B = H - 34;
+  const pts = spot.column.map(([z, v, t]) => [v * 1.943844, z * FT / 1e3, t]);
+  const xs = pts.map(p => p[0]).concat(speedKt);
+  const lo = Math.min(...xs) - 8, hi = Math.max(...xs) + 12;
+  const X = scale(lo, hi, L, R), Y = scale(0, spot.cruise_m * FT / 1e3, B, T);
+  let b = '';
+  for (const t of ticks(0, 60, 10)) if (Y(t) >= T - 1) b += rule(L, Y(t), R, Y(t)) + text(L - 8, Y(t) + 4, t ? t + 'k' : '0', 'text-anchor="end"');
+  for (const t of ticks(lo, hi, hi - lo > 220 ? 100 : 50)) b += text(X(t), B + 18, int(t), 'text-anchor="middle"');
+  b += text(0, 12, 'Height, ft') + text(R, H - 2, 'Knots over the ground', 'text-anchor="end"');
+  const ground = Y(spot.ground_m * FT / 1e3);
+  if (B - ground > 1) b += `<rect x="${L}" y="${ground}" width="${R - L}" height="${B - ground}" fill="#c6d2e8"/>`;
+  b += `<path d="${line(pts.map(p => [X(p[0]), Y(p[1])]))}" fill="none" stroke="${BLUE}" stroke-width="2.5" stroke-linejoin="round"/>`;
+  const x = X(speedKt), right = x > (L + R) / 2;
+  b += rule(x, T, x, B, `stroke="${INK}" stroke-width="2"`) + text(x + (right ? -7 : 7), T + 12, 'Aircraft', `class="strong" text-anchor="${right ? 'end' : 'start'}"`);
+  const mid = closest(pts, p => Math.abs(p[1] - 0.75 * spot.cruise_m * FT / 1e3)), roomy = X(mid[0]) > (L + R) / 2;
+  b += text(X(mid[0]) + (roomy ? -9 : 9), Y(mid[1]) + (Math.abs(X(mid[0]) - x) < 70 ? 26 : 4), 'Sound', `class="strong" text-anchor="${roomy ? 'end' : 'start'}"`);
+  put('col', W, H, b, 'Speed of sound over the ground at each height, against the aircraft', (_, y) => {
+    const p = closest(pts, q => Math.abs(Y(q[1]) - y));
+    return { say: `${int(p[1] * 1e3)} ft\nSound travels ${int(p[0])} knots\n${int(p[2])} °C`, mark: `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="5" fill="${BLUE}" stroke="#fff" stroke-width="2"/>` };
+  });
+}
+
+export function dial(spot, heading) {
+  const W = width('dial'), H = 300, cx = W / 2, cy = H / 2, r = 116;
+  const top = Math.max(1.2, ...spot.dial.map(d => d[1] ?? 0));
+  const lo = 0.9, hi = Math.ceil(top * 10 - 1e-9) / 10, S = scale(lo, hi, 0, r);
+  const at = (h, m) => [cx + S(Math.max(lo, m)) * Math.sin(h * Math.PI / 180), cy - S(Math.max(lo, m)) * Math.cos(h * Math.PI / 180)];
+  let b = '';
+  for (const t of ticks(1, hi, 0.1)) b += `<circle class="grid" cx="${cx}" cy="${cy}" r="${S(t)}" fill="none"/>`;
+  b += `<path d="${line(spot.dial.map(d => at(d[0], d[1] ?? lo)))}Z" fill="${BLUE}" fill-opacity=".14" stroke="${BLUE}" stroke-width="2.5" stroke-linejoin="round"/>`;
+  const every = hi > 1.55 ? 0.2 : 0.1;
+  for (const t of ticks(1, hi, every)) b += text(cx + 4, cy - S(t) + 13, t.toFixed(1), 'class="halo"');
+  [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([n, h]) => {
+    b += text(cx + (r + 16) * Math.sin(h * Math.PI / 180), cy - (r + 16) * Math.cos(h * Math.PI / 180) + 4, n, 'class="strong" text-anchor="middle"');
+  });
+  b += `<g transform="translate(${at(heading, spot.limit.buffered ?? lo)}) rotate(${heading})"><path d="M0-11 9 10 0 5-9 10Z" fill="#d63f17" stroke="#fff" stroke-width="2"/></g>`;
+  put('dial', W, H, b, 'Speed limit for every heading', (x, y) => {
+    const h = (Math.atan2(x - cx, cy - y) * 180 / Math.PI + 360) % 360;
+    const d = closest(spot.dial, q => Math.abs((q[0] - h + 540) % 360 - 180)), p = at(d[0], d[1] ?? lo);
+    return { say: `Heading ${d[0]}°, ${compass(d[0])}\n${limitWords(d[1])}`, mark: `<circle cx="${p[0]}" cy="${p[1]}" r="5" fill="${BLUE}" stroke="#fff" stroke-width="2"/>` };
+  });
+}
+
+export function altitudes(spot, now) {
+  const W = width('alts'), H = 300, L = 44, R = W - 16, T = 26, B = H - 34;
+  const pts = spot.altitudes.filter(a => a[1] != null);
+  const all = pts.map(p => p[1]);
+  const lo = Math.min(1, ...all) - 0.01, hi = Math.max(1.05, ...all) + 0.02;
+  const X = scale(lo, hi, L, R), Y = scale(30e3, 60e3, B, T);
+  let b = '';
+  for (const t of ticks(30, 60, 10)) b += rule(L, Y(t * 1e3), R, Y(t * 1e3)) + text(L - 8, Y(t * 1e3) + 4, t + 'k', 'text-anchor="end"');
+  for (const t of ticks(lo, hi, hi - lo > 0.3 ? 0.1 : 0.05)) b += text(X(t), B + 18, t.toFixed(2), 'text-anchor="middle"');
+  b += text(0, 12, 'Altitude, ft') + text(R, H - 2, 'Limit, Mach', 'text-anchor="end"');
+  b += `<path d="${line(pts.map(p => [X(p[1]), Y(p[0])]))}" fill="none" stroke="${BLUE}" stroke-width="2.5" stroke-linejoin="round"/>`;
+  if (spot.limit.buffered != null) b += `<circle cx="${X(spot.limit.buffered)}" cy="${Y(now)}" r="7" fill="#d63f17" stroke="#fff" stroke-width="2"/>`;
+  put('alts', W, H, b, 'Speed limit at each altitude', (_, y) => {
+    const p = pts.length && closest(pts, q => Math.abs(Y(q[0]) - y));
+    return p && { say: `${int(p[0])} ft\n${limitWords(p[1])}`, mark: `<circle cx="${X(p[1])}" cy="${Y(p[0])}" r="5" fill="${BLUE}" stroke="#fff" stroke-width="2"/>` };
+  });
+}
+
+/** The route as a table, one row for each point. */
+export function table(route, utc) {
+  const rows = route.points.map(p => `<tr><td>${int(p.km / NMI)}</td><td>${utc(p.minutes)}</td><td>${p.lat.toFixed(2)}, ${p.lon.toFixed(2)}</td><td>${int(p.track)}°</td><td>${p.limit.buffered > 1 ? down(p.limit.buffered) : 'none'}</td><td>${p.limit.offtrack > 1 ? down(p.limit.offtrack) : 'none'}</td><td>${p.flown.toFixed(3)}</td><td>${int(p.ground_speed_kt)}</td><td>${int(p.limit.headwind_kt)}</td></tr>`);
+  $('table').innerHTML = `<table><thead><tr><th>Nautical miles</th><th>Time, UTC</th><th>Position</th><th>Track</th><th>Quiet limit, Mach</th><th>Edge with no margin</th><th>Mach flown</th><th>Ground speed, kt</th><th>Headwind, kt</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+}
