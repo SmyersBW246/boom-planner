@@ -10,7 +10,8 @@ pub type Res<T> = Result<T, String>;
 const HELP: &str = "boom route FROM_LAT,FROM_LON TO_LAT,TO_LON [--alt 45000] [--hour 0] [--signal 91.4] [--reverse] [--save FILE]
 boom replay FILE [same options]      answer from a saved forecast
 boom ask FILE JSON                   one raw question about a saved forecast
-boom year DIR OUT.json               a year of balloon soundings (NOAA IGRA)
+boom years DIR OUT.json              how often it works, from years of balloons (NOAA IGRA)
+boom download DIR                    past forecasts for the error study (slow)
 boom faint FILE OUT.json             compare with NASA's 2012 flights
 boom forecast DIR OUT.json           forecast against balloons (downloads)";
 
@@ -125,8 +126,10 @@ fn run(a: &[String]) -> Res<()> {
             println!("{}", app.call(arg(2)?));
             Ok(())
         }
-        "year" => studies::year(arg(1)?, arg(2)?),
+        "years" => studies::years(arg(1)?, arg(2)?),
         "faint" => studies::faint(arg(1)?, arg(2)?),
+        "download" => studies::download(arg(1)?),
+        "thin" => studies::thin(&a[1..]),
         "forecast" => studies::forecast(arg(1)?, arg(2)?),
         _ => Err(HELP.into()),
     }

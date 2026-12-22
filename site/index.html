@@ -70,10 +70,16 @@
 
 <section class="year" aria-labelledby="year-title">
   <h2 id="year-title">How often does this work?</h2>
-  <p class="lede">Weather balloons measure the real air twice a day. I ran every usable balloon flight of 2026 through the same physics at 45,000 ft. A balloon flight counts as good if you could fly Mach 1.10 or faster at that time without a boom on the ground. That line is my own choice. In still air, Mach 1.10 takes 23% less time than the Mach 0.85 of an ordinary jet.</p>
+  <p class="lede">Weather balloons measure the real air twice a day. I ran every usable midnight and noon (UTC) flight from 2016 to 2026 through the same physics at 45,000 ft. A balloon flight counts as good if you could fly Mach 1.10 or faster at that time without a boom on the ground. That line is my own choice. In still air, Mach 1.10 takes 23% less time than the Mach 0.85 of an ordinary jet.</p>
   <label class="pick">Balloon data over <select id="station"></select></label>
   <p id="year-say" class="big"></p>
+  <p id="year-from" class="quiet"></p>
+  <h3>Through the year</h3>
+  <p class="quiet">The line is the typical limit in each month. The band holds 8 in 10 balloon flights.</p>
   <div id="year"></div>
+  <h3>Year by year</h3>
+  <p class="quiet">How often Mach 1.10 or faster was quiet in each year.</p>
+  <div id="years"></div>
   <details><summary>Month by month in numbers</summary><div id="year-table" class="scroll"></div></details>
 </section>
 

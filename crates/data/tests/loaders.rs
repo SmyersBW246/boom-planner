@@ -86,6 +86,23 @@ fn rebuilt_heights_match_reported_ones() {
 }
 
 #[test]
+fn missing_ground_height_comes_from_other_flights() {
+    // Remove the surface height from the first flight only (type 21 line).
+    let mut done = false;
+    let gap: String = UPTON
+        .lines()
+        .map(|l| if !done && &l[..2] == "21" { done = true; format!("{}-9999{}\n", &l[..16], &l[21..]) } else { format!("{l}\n") })
+        .collect();
+    assert!(done);
+    let (a, b) = (igra::parse(UPTON, 14_000.0), igra::parse(&gap, 14_000.0));
+    let (a, b) = (a[0].profile.as_ref().unwrap(), b[0].profile.as_ref().unwrap());
+    assert_eq!((a.base(), b.base()), (20.0, 20.0));
+    // With no other flight to learn from, it is still refused.
+    let one = &gap[..gap.rfind("\n#").unwrap() + 1];
+    assert_eq!(igra::parse(one, 14_000.0).remove(0).profile.err(), Some(igra::Reject::NoSurface));
+}
+
+#[test]
 fn bad_soundings_are_counted_not_used() {
     let cut = |keep: &dyn Fn(&str) -> bool| -> String {
         UPTON.lines().filter(|l| l.starts_with('#') || keep(l)).map(|l| format!("{l}\n")).collect()

@@ -75,6 +75,7 @@ svg text.strong { font-weight: 700; fill: var(--ink); }
 .charts figure > div { margin-top: auto; }
 .year { background: var(--paper); max-width: none !important; }
 .year > * { max-width: 83rem; margin-inline: auto; }
+.year h3 { margin-top: 1.8rem; }
 .pick { display: block; color: var(--muted); }
 .big { font-size: clamp(1.15rem, 1rem + .7vw, 1.5rem); line-height: 1.4; margin-block: 1rem 1.2rem; }
 .dot { display: inline-block; width: .6em; height: .6em; border-radius: 50%; margin-right: .3em; }

@@ -210,41 +210,51 @@ export function altitudes(spot, now) {
 
 const EAST = '#b0468f', WEST = '#1f6fd6';
 const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
-const day0 = Date.UTC(YEAR.year, 0, 1);
+const SPAN = `${YEAR.first} to ${YEAR.last}`;
 export function year(s) {
-  const W = width('year'), H = W < 600 ? 300 : 360, L = 44, R = W - 74, T = 16, B = H - 30;
-  const X = scale(0, 730, L, R), Y = scale(0.94, 1.36, B, T);
-  const clip = v => Math.max(0.94, Math.min(1.36, v));
+  const W = width('year'), H = W < 600 ? 300 : 360, L = 44, R = W - 84, T = 16, B = H - 30;
+  const X = scale(0, 11, L + 12, R - 6), Y = scale(0.94, 1.36, B, T);
+  const y = v => Y(Math.max(0.94, Math.min(1.36, v)));
   let b = `<rect x="${L}" y="${T}" width="${R - L}" height="${Y(1.1) - T}" fill="#eaf1fb"/>`;
   for (const t of [1, 1.1, 1.2, 1.3]) b += rule(L, Y(t), R, Y(t)) + text(L - 8, Y(t) + 4, t.toFixed(1), 'text-anchor="end"');
-  MONTHS.forEach((m, i) => {
-    const x = X((Date.UTC(YEAR.year, i, 15) - day0) / 432e5);
-    if (W > 600 || i % 2 === 0) b += text(x, B + 20, m, 'text-anchor="middle"');
-  });
-  const seen = [];
+  MONTHS.forEach((m, i) => { if (W > 600 || i % 2 === 0) b += text(X(i), B + 20, m, 'text-anchor="middle"'); });
   for (const [dir, colour] of [['east', EAST], ['west', WEST]]) {
-    let d = '';
-    s[dir].series.forEach((v, i) => {
-      if (!v) return;
-      const m = v === 1 ? 0.94 : v / 1000;
-      d += `M${X(i).toFixed(1)} ${Y(clip(m)).toFixed(1)}h0`;
-      (seen[i] ||= {})[dir] = m;
-    });
-    b += `<path d="${d}" stroke="${colour}" stroke-width="4" stroke-linecap="round" opacity=".35"/>`;
-    const med = s[dir].months.map((m, i) => m && [X((Date.UTC(YEAR.year, i, 15) - day0) / 432e5), Y(clip(m.median))]).filter(Boolean);
-    b += `<path d="${line(med)}" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round"/><path d="${line(med)}" fill="none" stroke="${colour}" stroke-width="3" stroke-linejoin="round"/>`;
-    b += text(R + 8, med.at(-1)[1] + 4, dir === 'east' ? 'Eastbound' : 'Westbound', 'class="strong"');
+    const has = s[dir].months.map((m, i) => [i, m]).filter(x => x[1]);
+    const mid = has.map(([i, m]) => [X(i), y(m.median)]);
+    const band = [...has.map(([i, m]) => [X(i), y(m.high)]), ...has.map(([i, m]) => [X(i), y(m.low)]).reverse()];
+    b += `<path d="${line(band)}Z" fill="${colour}" opacity=".16"/>`;
+    b += `<path d="${line(mid)}" fill="none" stroke="${colour}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+    b += text(R + 8, mid.at(-1)[1] + 4, dir === 'east' ? 'Eastbound' : 'Westbound', 'class="strong"');
   }
   b += text(L + 8, T + 16, 'Good times: Mach 1.10 or faster', 'class="strong" style="paint-order:stroke;stroke:#eaf1fb;stroke-width:5"');
-  const slots = Object.keys(seen).map(Number);
-  put('year', W, H, b, `Speed limit through ${YEAR.year}, eastbound and westbound`, x => {
-    const i = closest(slots, j => Math.abs(X(j) - x)), v = seen[i];
-    const when = new Date(day0 + i * 432e5).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
-    const t = m => m == null ? 'no data' : m < 0.95 ? 'no quiet speed' : mach(m);
-    return { say: `${when}, ${i % 2 ? 'noon' : 'midnight'} UTC\nEastbound ${t(v.east)}\nWestbound ${t(v.west)}`, mark: rule(X(i), T, X(i), B).replace('class="grid"', 'stroke="#0d1b3e"') };
+  const v = m => m < 0.95 ? 'no quiet speed' : mach(m);
+  put('year', W, H, b, `Speed limit in each month, ${SPAN}, eastbound and westbound`, x => {
+    const i = closest([...MONTHS.keys()], j => Math.abs(X(j) - x));
+    const t = m => m ? `typically ${v(m.median)}\n8 in 10 flights: ${v(m.low)} to ${v(m.high)}` : 'no data';
+    return { say: `${MONTHS[i]}, ${SPAN}\nEastbound ${t(s.east.months[i])}\nWestbound ${t(s.west.months[i])}`, mark: rule(X(i), T, X(i), B).replace('class="grid"', 'stroke="#0d1b3e"') };
   });
-  const cell = m => m ? `<td>${down(m.median)}</td><td>${pct(m.usable)}</td>` : '<td>none</td><td>none</td>';
+  const cell = m => m ? `<td>${v(m.median) === 'no quiet speed' ? 'none' : down(m.median)}</td><td>${pct(m.usable)}</td>` : '<td>no data</td><td>no data</td>';
   $('year-table').innerHTML = `<table><tr><th>Month</th><th>Eastbound, typical limit</th><th>Mach 1.10 or faster</th><th>Westbound, typical limit</th><th>Mach 1.10 or faster</th></tr>${MONTHS.map((m, i) => `<tr><td>${m}</td>${cell(s.east.months[i])}${cell(s.west.months[i])}</tr>`).join('')}</table>`;
+}
+
+/** Share of good times in each single year. Hollow dots are years with gaps. */
+export function eachYear(s) {
+  const W = width('years'), H = 230, L = 44, R = W - 84, T = 14, B = H - 30;
+  const list = s.east.years.map(y => y.year);
+  const X = scale(list[0], list.at(-1), L + 12, R - 6), Y = scale(0, 1, B, T);
+  let b = '';
+  for (const t of [0, 0.5, 1]) b += rule(L, Y(t), R, Y(t)) + text(L - 8, Y(t) + 4, `${t * 100}%`, 'text-anchor="end"');
+  for (const y of list) if (W > 600 || (y - list[0]) % 2 === 0) b += text(X(y), B + 20, y, 'text-anchor="middle"');
+  for (const [dir, colour] of [['east', EAST], ['west', WEST]]) {
+    const pts = s[dir].years.map(y => [X(y.year), Y(y.share)]);
+    b += `<path d="${line(pts)}" fill="none" stroke="${colour}" stroke-width="2" opacity=".5"/>`;
+    s[dir].years.forEach((y, i) => { b += `<circle cx="${pts[i][0]}" cy="${pts[i][1]}" r="5" fill="${y.full ? colour : '#fff'}" stroke="${y.full ? '#fff' : colour}" stroke-width="2"/>`; });
+    b += text(R + 8, pts.at(-1)[1] + 4, dir === 'east' ? 'Eastbound' : 'Westbound', 'class="strong"');
+  }
+  put('years', W, H, b, 'Share of times good for Mach 1.10 in each year, eastbound and westbound', x => {
+    const i = closest([...list.keys()], j => Math.abs(X(list[j]) - x)), e = s.east.years[i], w = s.west.years.find(y => y.year === e.year);
+    return { say: `${e.year}, ${int(e.n)} times${e.full ? '' : '\nSome months have few or no balloons'}\nEastbound ${pct(e.share)}\nWestbound ${pct(w.share)}`, mark: rule(X(e.year), T, X(e.year), B).replace('class="grid"', 'stroke="#0d1b3e"') };
+  });
 }
 
 export function faint() {

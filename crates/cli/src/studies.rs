@@ -3,7 +3,7 @@ use crate::{fetch, read, Res};
 use boom_core::{atmosphere::standard, Buffer, Column, Profile, FT};
 use boom_data::{igra, openmeteo};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const SIGNAL: f64 = 91.4;
 const CRUISE: f64 = 45_000.0 * FT;
@@ -37,137 +37,135 @@ fn quantile(s: &[f64], q: f64) -> f64 {
     s[i] + (s[(i + 1).min(s.len() - 1)] - s[i]) * (x - i as f64)
 }
 
-/// Small fixed-seed generator, so results repeat exactly.
-struct Rng(u64);
-impl Rng {
-    fn below(&mut self, n: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        (self.0 % n as u64) as usize
-    }
+/// Days since 1 January 1970 (proleptic Gregorian).
+fn day_number(y: i32, m: u32, d: u32) -> i64 {
+    let (y, m, d) = (y as i64 - (m <= 2) as i64, m as i64, d as i64);
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468
 }
 
-fn day_of_year(m: u32, d: u32) -> usize {
-    const DAYS: [usize; 12] = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-    DAYS[..m as usize - 1].iter().sum::<usize>() + d as usize - 1
-}
-
-/// Share of values at or above a Mach number, with a 95% range from
-/// resampling whole weeks. Neighbouring days have similar weather, so
-/// resampling single soundings would make the range too narrow.
-fn share(values: &[(usize, f64)], mach: f64) -> Value {
-    let mut weeks: BTreeMap<usize, (f64, f64)> = BTreeMap::new();
-    for &(slot, v) in values {
-        let w = weeks.entry(slot / 14).or_default();
-        w.0 += (v >= mach) as u8 as f64;
-        w.1 += 1.0;
-    }
-    let w: Vec<(f64, f64)> = weeks.into_values().collect();
-    let ratio = |it: &mut dyn Iterator<Item = (f64, f64)>| {
-        let (a, b) = it.fold((0.0, 0.0), |s, x| (s.0 + x.0, s.1 + x.1));
-        a / b
-    };
-    let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
-    let mut boot: Vec<f64> =
-        (0..2000).map(|_| ratio(&mut (0..w.len()).map(|_| w[rng.below(w.len())]))).collect();
-    boot.sort_by(f64::total_cmp);
-    json!({"mach": mach, "share": ratio(&mut w.iter().copied()),
-           "low": quantile(&boot, 0.025), "high": quantile(&boot, 0.975)})
-}
-
-/// `values` holds (slot, limit), slot = 2 x day + (0 for 00 UTC, 1 for 12).
-/// Soundings with no safe altitude carry the value 0: not usable.
-fn summary(values: &[(usize, f64)]) -> Value {
-    let mut s: Vec<f64> = values.iter().map(|v| v.1).collect();
-    s.sort_by(f64::total_cmp);
-    let mut months = vec![Vec::new(); 12];
-    for &(slot, v) in values {
-        let m = (1..=12).rev().find(|&m| day_of_year(m, 1) <= slot / 2).unwrap();
-        months[m as usize - 1].push(v);
-    }
-    let months: Vec<Value> = months
-        .into_iter()
-        .map(|mut m| {
-            m.sort_by(f64::total_cmp);
-            if m.is_empty() {
-                return Value::Null;
-            }
-            json!({"n": m.len(), "median": quantile(&m, 0.5),
-                   "usable": m.iter().filter(|&&v| v >= 1.10).count() as f64 / m.len() as f64})
-        })
-        .collect();
-    let mut series = vec![0; 730];
-    for &(slot, v) in values {
-        // 1 marks "measured, but no safe speed"; 0 marks "no sounding".
-        series[slot] = ((v * 1000.0).round() as i64).max(1);
-    }
-    json!({
-        "n": s.len(), "quantiles": ([0.05, 0.25, 0.5, 0.75, 0.95].map(|q| quantile(&s, q))),
-        "shares": LEVELS.map(|m| share(values, m)), "months": months, "series": series,
-    })
-}
+/// One balloon time: year, month, day, hour (0 or 12 UTC).
+type When = (i32, u32, u32, u32);
 
 fn limit(p: &Profile, ground: f64, altitude: f64, heading: f64) -> Option<boom_core::Limit> {
     let z = p.cruise_height(altitude).ok()?;
     Some(Column::new(p, ground, z).ok()?.limit(heading, Buffer::Signal(SIGNAL)))
 }
 
-pub fn year(dir: &str, out: &str) -> Res<()> {
+/// One quiet limit (0 = no quiet speed): year, month, Mach.
+type Seen = (i32, u32, f64);
+
+/// Share of the time at `mach` or faster, giving each calendar month equal
+/// weight so a season with few balloons does not tilt the answer.
+fn share(rows: &[Seen], mach: f64, keep: impl Fn(i32) -> bool) -> f64 {
+    let mut months = [(0.0, 0.0); 12];
+    for &(y, m, v) in rows {
+        if keep(y) {
+            let c = &mut months[m as usize - 1];
+            c.0 += (v >= mach) as u32 as f64;
+            c.1 += 1.0;
+        }
+    }
+    let with: Vec<f64> = months.iter().filter(|c| c.1 > 0.0).map(|c| c.0 / c.1).collect();
+    with.iter().sum::<f64>() / with.len() as f64
+}
+
+/// Student's t, 97.5%, for 1 to 15 degrees of freedom.
+const T975: [f64; 15] = [12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145, 2.131];
+
+/// Long-run share with a 95% range. The range comes from leaving out one whole
+/// year at a time, because balloons a day apart see much the same weather.
+fn long_run(rows: &[Seen], mach: f64) -> [f64; 3] {
+    let years: BTreeSet<i32> = rows.iter().map(|r| r.0).collect();
+    let n = years.len() as f64;
+    let all = share(rows, mach, |_| true);
+    let without: Vec<f64> = years.iter().map(|&out| share(rows, mach, |y| y != out)).collect();
+    let mean = without.iter().sum::<f64>() / n;
+    let se = ((n - 1.0) / n * without.iter().map(|x| (x - mean).powi(2)).sum::<f64>()).sqrt();
+    let half = T975[years.len() - 2] * se;
+    [all, (all - half).max(0.0), (all + half).min(1.0)]
+}
+
+/// A year counts as complete when every month has at least this many times.
+const FULL: usize = 15;
+
+fn direction(rows: &[Seen]) -> Value {
+    let years: BTreeSet<i32> = rows.iter().map(|r| r.0).collect();
+    let by_year: Vec<Value> = years.iter().map(|&y| {
+        let mut n = [0; 12];
+        rows.iter().filter(|r| r.0 == y).for_each(|r| n[r.1 as usize - 1] += 1);
+        json!({"year": y, "n": n.iter().sum::<usize>(), "full": n.iter().all(|&k| k >= FULL), "share": share(rows, 1.10, |x| x == y)})
+    }).collect();
+    let months: Vec<Value> = (1..=12).map(|m| {
+        let mut v: Vec<f64> = rows.iter().filter(|r| r.1 == m).map(|r| r.2).collect();
+        v.sort_by(f64::total_cmp);
+        if v.is_empty() { return Value::Null; }
+        json!({"n": v.len(), "low": quantile(&v, 0.1), "median": quantile(&v, 0.5), "high": quantile(&v, 0.9),
+            "usable": v.iter().filter(|x| **x >= 1.10).count() as f64 / v.len() as f64})
+    }).collect();
+    let shares: Vec<Value> = LEVELS.iter().map(|&l| {
+        let [share, low, high] = long_run(rows, l);
+        json!({"mach": l, "share": share, "low": low, "high": high})
+    }).collect();
+    json!({"n": rows.len(), "shares": shares, "years": by_year, "months": months})
+}
+
+/// How often each speed was quiet, from every usable 00 and 12 UTC balloon.
+pub fn years(dir: &str, out: &str) -> Res<()> {
     let p_top = standard(CRUISE).p;
-    let mut stations = Vec::new();
-    let mut corridor: [BTreeMap<usize, Vec<f64>>; 2] = Default::default();
     let on = STATIONS.iter().filter(|s| s.4).count();
-    for (id, name, lat, lon, along) in STATIONS {
-        let text = read(&format!("{dir}/USM000{id}-data.txt"))?;
-        let mut rejects: BTreeMap<String, usize> = BTreeMap::new();
-        let mut got: [BTreeMap<usize, f64>; 2] = Default::default();
-        let (mut all, mut other) = (0, 0);
-        let mut last = 0;
-        for s in igra::parse(&text, p_top) {
-            if s.hour % 12 != 0 {
-                other += 1;
-                continue;
-            }
-            all += 1;
-            let slot = 2 * day_of_year(s.month, s.day) + (s.hour / 12) as usize;
-            last = last.max(slot / 2);
-            match s.profile {
-                Err(r) => *rejects.entry(format!("{r:?}")).or_default() += 1,
-                Ok(p) => {
-                    for (k, h) in [90.0, 270.0].into_iter().enumerate() {
-                        let l = limit(&p, p.base(), CRUISE, h).ok_or("profile too short")?;
-                        got[k].insert(slot, l.mach_buffered.unwrap_or(0.0));
-                    }
+    let done: Vec<Res<_>> = std::thread::scope(|sc| {
+        let jobs: Vec<_> = STATIONS.iter().map(|&(id, ..)| sc.spawn(move || -> Res<_> {
+            let text = read(&format!("{dir}/USM000{id}-data.txt"))?;
+            let mut got: BTreeMap<When, [f64; 2]> = BTreeMap::new();
+            let (mut flown, mut rejected) = (0, BTreeMap::<String, usize>::new());
+            for s in igra::parse(&text, p_top) {
+                if s.hour % 12 != 0 { continue; }
+                flown += 1;
+                let p = match s.profile {
+                    Ok(p) => p,
+                    Err(e) => { *rejected.entry(format!("{e:?}")).or_default() += 1; continue }
+                };
+                let mut v = [0.0; 2];
+                for (k, h) in [90.0, 270.0].into_iter().enumerate() {
+                    v[k] = limit(&p, p.base(), CRUISE, h).ok_or("profile too short")?.mach_buffered.unwrap_or(0.0);
                 }
+                got.insert((s.year, s.month, s.day, s.hour), v);
             }
-        }
-        let used = got[0].len();
-        println!("{name}: {used} of {all} soundings used, rejected {rejects:?}, {other} at other hours");
-        if along {
-            for k in 0..2 {
-                for (&slot, &v) in &got[k] {
-                    corridor[k].entry(slot).or_default().push(v);
-                }
-            }
-        }
-        let v = got.map(|g| g.into_iter().collect::<Vec<_>>());
-        stations.push(json!({"id": id, "name": name, "lat": lat, "lon": lon, "corridor": along,
-            "soundings": all, "used": used, "rejected": rejects, "last_day": last,
-            "east": summary(&v[0]), "west": summary(&v[1])}));
-    }
-    // The corridor counts only times when every corridor station reported.
-    let worst = corridor.map(|c| {
-        c.into_iter()
-            .filter(|(_, v)| v.len() == on)
-            .map(|(s, v)| (s, v.into_iter().fold(f64::MAX, f64::min)))
-            .collect::<Vec<_>>()
+            Ok((got, flown, rejected))
+        })).collect();
+        jobs.into_iter().map(|j| j.join().unwrap()).collect()
     });
-    for (d, w) in ["east", "west"].iter().zip(&worst) {
-        println!("corridor {d}: {} times, {}", w.len(), json!(LEVELS.map(|m| share(w, m))));
+    let place = |rows: &BTreeMap<When, [f64; 2]>| {
+        let side = |k: usize| direction(&rows.iter().map(|(w, v)| (w.0, w.1, v[k])).collect::<Vec<_>>());
+        json!({"east": side(0), "west": side(1)})
+    };
+    let mut all: BTreeMap<When, Vec<[f64; 2]>> = BTreeMap::new();
+    let mut stations = Vec::new();
+    for (r, st) in done.into_iter().zip(STATIONS) {
+        let (got, flown, rejected) = r?;
+        let mut v = place(&got);
+        v["id"] = json!(st.0);
+        v["name"] = json!(st.1);
+        v["corridor"] = json!(st.4);
+        v["flown"] = json!(flown);
+        v["rejected"] = json!(rejected);
+        stations.push(v);
+        if st.4 {
+            for (w, x) in got { all.entry(w).or_default().push(x); }
+        }
     }
-    save(out, &json!({"year": 2026, "altitude_ft": 45000, "signal_m": SIGNAL, "stations": stations,
-        "corridor": {"stations": on, "east": summary(&worst[0]), "west": summary(&worst[1])}}))
+    let worst: BTreeMap<When, [f64; 2]> = all.into_iter().filter(|x| x.1.len() == on)
+        .map(|(w, v)| (w, v.iter().fold([f64::MAX; 2], |a, b| [a[0].min(b[0]), a[1].min(b[1])]))).collect();
+    let (first, last) = (worst.keys().next().ok_or("no shared times")?.0, worst.keys().last().unwrap().0);
+    let corridor = place(&worst);
+    for d in ["east", "west"] {
+        println!("{d}: {} times, {}", corridor[d]["n"], corridor[d]["shares"]);
+        for y in corridor[d]["years"].as_array().unwrap() { println!("  {y}"); }
+    }
+    save(out, &json!({"altitude_ft": 45_000, "first": first, "last": last, "corridor": corridor, "stations": stations}))
 }
 
 /// FaINT Table 1 and Table 3: flight, November day, Mach, pressure altitude
@@ -228,6 +226,101 @@ pub fn faint(file: &str, out: &str) -> Res<()> {
     let worst = errors.iter().fold(0.0_f64, |m, e| m.max(e.abs()));
     println!("{n} passes: mean {mean:+.4}, rms {rms:.4}, largest {worst:.4}");
     save(out, &json!({"passes": rows, "mean": mean, "rms": rms, "largest": worst}))
+}
+
+/// Latitude and longitude from a station's newest sounding.
+fn coords(text: &str) -> Res<(f64, f64)> {
+    let head = &text[text.rfind("\n#").ok_or("no soundings")? + 1..];
+    let get = |a: usize| head.get(a..).and_then(|s| s.split_whitespace().next()).and_then(|s| s.parse::<f64>().ok());
+    Ok((get(55).ok_or("no latitude")? / 1e4, get(63).ok_or("no longitude")? / 1e4))
+}
+
+/// Forecast runs kept with a known start time: every eighth day at 00 UTC from
+/// the first one Open-Meteo still serves.
+fn runs() -> Vec<String> {
+    let first = day_number(2026, 4, 5);
+    (0..32).map(|k| date(first + 8 * k)).collect()
+}
+
+fn date(day: i64) -> String {
+    // Civil date from day number (inverse of `day_number`).
+    let z = day + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    format!("{:04}-{m:02}-{:02}", yoe + era * 400 + (m <= 2) as i64, doy - (153 * mp + 2) / 5 + 1)
+}
+
+/// Downloads the forecasts the error study needs, skipping files already here.
+/// The free service counts each place and block of ten variables, so this
+/// waits between requests to stay well under its hourly limit.
+pub fn download(dir: &str) -> Res<()> {
+    let cache = format!("{dir}/forecast");
+    std::fs::create_dir_all(&cache).map_err(|e| e.to_string())?;
+    let mut places = Vec::new();
+    for (id, ..) in STATIONS {
+        places.push(coords(&read(&format!("{dir}/USM000{id}-data.txt"))?)?);
+    }
+    let list = |f: &dyn Fn(&(f64, f64)) -> f64| places.iter().map(|p| f(p).to_string()).collect::<Vec<_>>().join(",");
+    let common = format!("latitude={}&longitude={}&models=gfs_global&wind_speed_unit=ms", list(&|p| p.0), list(&|p| p.1));
+    let (full, archived) = (openmeteo::variables(), openmeteo::variables_archived());
+    let mut jobs: Vec<(String, String)> = runs()
+        .into_iter()
+        .map(|d| (format!("run-{d}.json"), format!("https://single-runs-api.open-meteo.com/v1/forecast?{common}&hourly={archived}&run={d}T00:00&forecast_days=3")))
+        .collect();
+    for y in 2021..=2026 {
+        // Pressure levels are missing from the archive before spring 2021.
+        for m in [1, 4, 7, 10].into_iter().filter(|m| (y, *m) > (2021, 1)) {
+            jobs.push((format!("past-{y}-{m:02}.json"), format!("https://historical-forecast-api.open-meteo.com/v1/forecast?{common}&hourly={full}&start_date={y}-{m:02}-05&end_date={y}-{m:02}-18")));
+        }
+    }
+    for (name, url) in jobs {
+        let path = format!("{cache}/{name}");
+        if std::path::Path::new(&path).exists() {
+            continue;
+        }
+        let body = fetch(&url)?;
+        let run = name.starts_with("run");
+        let got = if run { openmeteo::parse_archived(&body)? } else { openmeteo::parse(&body)? };
+        if got.len() != STATIONS.len() {
+            return Err(format!("{name}: {} places", got.len()));
+        }
+        std::fs::write(&path, &body).map_err(|e| e.to_string())?;
+        println!("{name}: {} of {} hours usable", got.iter().flat_map(|p| &p.hours).filter(|h| h.is_ok()).count(), got.iter().map(|p| p.hours.len()).sum::<usize>());
+        std::thread::sleep(std::time::Duration::from_secs(if run { 60 } else { 100 }));
+    }
+    Ok(())
+}
+
+/// How much the limit moves when a forecast has only the archived levels.
+pub fn thin(files: &[String]) -> Res<()> {
+    for alt in [35_000.0, 45_000.0, 55_000.0] {
+        let (mut d, mut lost) = (Vec::new(), 0);
+        for f in files {
+            let text = read(f)?;
+            for (a, b) in openmeteo::parse(&text)?.iter().zip(openmeteo::parse_archived(&text)?) {
+                for (x, y) in a.hours.iter().zip(&b.hours).step_by(6) {
+                    let (Ok(x), Ok(y)) = (x, y) else { continue };
+                    for h in [0.0, 90.0, 180.0, 270.0] {
+                        let (Some(x), Some(y)) = (limit(x, x.base(), alt * FT, h), limit(y, y.base(), alt * FT, h)) else { continue };
+                        match (x.mach_buffered, y.mach_buffered) {
+                            (Some(x), Some(y)) => d.push(y - x),
+                            (None, None) => {}
+                            _ => lost += 1,
+                        }
+                    }
+                }
+            }
+        }
+        d.sort_by(f64::total_cmp);
+        let n = d.len() as f64;
+        println!("{alt} ft: n {n}, mean {:+.4}, rms {:.4}, 2.5% {:+.4}, 97.5% {:+.4}, only one has a limit {lost}",
+            d.iter().sum::<f64>() / n, (d.iter().map(|x| x * x).sum::<f64>() / n).sqrt(), quantile(&d, 0.025), quantile(&d, 0.975));
+    }
+    Ok(())
 }
 
 pub fn forecast(dir: &str, out: &str) -> Res<()> {
@@ -291,4 +384,41 @@ pub fn forecast(dir: &str, out: &str) -> Res<()> {
         println!("{k}: mean {:+.4}, 95% within {:.4}", v["mean"].as_f64().unwrap(), v["abs_p95"].as_f64().unwrap());
     }
     save(out, &r)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dates_go_both_ways() {
+        assert_eq!(day_number(1970, 1, 1), 0);
+        assert_eq!(day_number(2026, 4, 5), 20_548);
+        assert_eq!(date(day_number(2024, 2, 28) + 1), "2024-02-29");
+        for d in 16_000..21_000 {
+            let s = date(d);
+            let n = |a: usize, b: usize| s[a..b].parse::<u32>().unwrap();
+            assert_eq!(day_number(n(0, 4) as i32, n(5, 7), n(8, 10)), d, "{s}");
+        }
+    }
+
+    #[test]
+    fn months_count_equally() {
+        // January always fast (one time), July never (three times).
+        let rows = [(2020, 1, 1.2), (2020, 7, 1.0), (2020, 7, 0.0), (2020, 7, 1.0)];
+        assert_eq!(share(&rows, 1.10, |_| true), 0.5);
+    }
+
+    #[test]
+    fn range_matches_the_usual_mean_formula() {
+        // One month, equal counts: leaving out years gives the textbook
+        // standard error of a mean. Yearly shares here are 0, 0.5 and 1.
+        let rows: Vec<Seen> = [(2020, [1.0, 1.0]), (2021, [1.0, 1.2]), (2022, [1.2, 1.2])].iter().flat_map(|&(y, v)| v.map(|m| (y, 1, m))).collect();
+        let [mid, low, high] = long_run(&rows, 1.10);
+        assert_eq!((mid, low, high), (0.5, 0.0, 1.0)); // 0.5 +- 4.303 * 0.2887, cut to 0..1
+        let narrow: Vec<Seen> = (2016..2026).flat_map(|y| (0..100).map(move |k| (y, 1, if k < 50 + (y % 2) * 2 { 1.2 } else { 1.0 }))).collect();
+        let [mid, low, high] = long_run(&narrow, 1.10);
+        let se = 0.01 * (10.0_f64 / 9.0).sqrt() / 10.0_f64.sqrt();
+        assert!((mid - 0.51).abs() < 1e-12 && (high - mid - 2.262 * se).abs() < 1e-9 && (mid - low - 2.262 * se).abs() < 1e-9);
+    }
 }
