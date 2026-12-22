@@ -144,3 +144,19 @@ One flight, Los Angeles to New York at 40,000 ft, planned on NOAA's run of 21 De
 - The later run is still a forecast, 2 to 5 hours old over the flight, from the same model. No balloons are involved, and one flight says little about how often this holds.
 - Only the points in the file are checked, about 40 nautical miles apart.
 - In its own forecast the plan comes back within 0.002 Mach. The two points that differ are turning points. The code from before the turn fix (`0a79372`) repeats the file exactly, so it was saved from a page built before that fix.
+
+## Worldwide planner, 2026-12-22
+
+A separate AI reviewer read the `global` branch against `main`. It found no serious error in the physics, the dateline or the poles, and five places where the words said too much.
+
+| Finding | Result |
+|---|---|
+| "Always stop short of land" covered only booms of 0.11 psf or more, checked every 40 km | Fixed on the page and in the methods |
+| Grey areas were blamed on weather even when "Stay below Mach 1" caused them | Fixed |
+| The distance a boom reaches was called "to the side" but includes the distance ahead | Fixed |
+| The 200 km rule is checked at points up to 80 km apart, so the sure distance is about 160 km | Stated in the methods |
+| Two assumptions still described the older grid and left out the 8 full speed checks | Fixed |
+
+My own checks before it found that a Mach 2 aircraft slowed too late before the coast, that the replay tool read world hours wrongly, and that the publish workflow still fetched the US forecast. All three are fixed.
+
+The review did not cover the engine tests, the page in a browser, the DLR papers or the README figures.

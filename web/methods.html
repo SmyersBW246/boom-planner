@@ -19,15 +19,15 @@
 <p>The planner treats each point of a route as open sea or as land. Over open sea it plans the aircraft's own top speed and lets the boom land on the water. Near land it goes back to the quiet limit.</p>
 <ul>
 <li>Open sea starts 200 km from the nearest coast. In a check of one world forecast, 99% of the booms of 0.11 lb/ft² or more landed within 114 to 159 km of the aircraft at Mach 1.1 and above. At Mach 1.03 to 1.05 they reached 180 to 208 km, and the farthest of all landed 350 km away.</li>
-<li>Because a few can go farther than 200 km, the planner also follows the booms of each flight you plan and gives the smallest gap it found between where they end and the nearest land. If one reaches land, it says so.</li>
-<li>The aircraft slows down before it comes within 200 km of the coast, and speeds up only after it is that far out.</li>
+<li>Because a few can go farther than 200 km, the planner also follows the booms of each flight you plan and gives the smallest gap it found between where they end and the nearest land. If one reaches land, it says so. This covers booms of 0.11 lb/ft² or more, checked every 40 km. Weaker ones can go farther.</li>
+<li>The aircraft slows down before it comes within 200 km of the coast, and speeds up only after it is that far out. The distance is checked at points up to 80 km apart, so between two points it can be as close as about 160 km.</li>
 <li>Secondary booms land much farther away, often hundreds of miles. They are checked at up to 8 places on the full speed parts, and the page says when one reaches land.</li>
 <li>The coast comes from a map with details down to a few kilometers, and it misses some very small islands and atolls. Ships are not considered.</li>
 </ul>
 <p>The setting called “Over land” has three choices.</p>
 <ul>
 <li>“Fly at the quiet limit” is supersonic over land only where the weather should keep the boom off the ground.</li>
-<li>“Stay below Mach 1” is never supersonic within 200 km of land.</li>
+<li>“Stay below Mach 1” keeps the aircraft below the speed of sound within 200 km of land, with the same checking distance.</li>
 <li>“Full speed where nobody lives” also lets booms land on empty land. A place counts as empty when it is at least 200 km from any square of about 11 km with 10 or more people per square kilometer. That is about 11% of the world's land outside Antarctica, mostly deserts and the far north, and almost none of the lower 48 states. Small villages can be missed, and people do live in and travel through these places.</li>
 </ul>
 
