@@ -4,7 +4,7 @@ Each stage was checked before the next began. "Self" means the author of the sta
 
 | Stage | Checked by | What was checked | Found and fixed |
 |---|---|---|---|
-| Physics core | Self | Five hand checks from HANDOFF.md, ray tracing against the formula, wind symmetry | Test wind profile had a kink between samples; test fixed, physics unchanged |
+| Physics core | Self | Five hand checks from docs/HANDOFF.md, ray tracing against the formula, wind symmetry | Test wind profile had a kink between samples; test fixed, physics unchanged |
 | Loaders | Self | Real saved data and deliberately damaged copies | Forecast levels under the ground at Denver are dropped |
 | Sources | Self | Each source marked opened or not read in SOURCES.md | "First" claims dropped, since DLR published a year study |
 | Studies | Self | Counts, worst cases, NASA table read from the page images | Caption now says NASA's thresholds came from weather |
